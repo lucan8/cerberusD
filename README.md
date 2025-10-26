@@ -12,3 +12,7 @@ THAT virtualizes processes in a sandbox,
 UNLIKE Docker/Podman,
 
 OUR PRODUCT can check all binaries for anomalies in an AI-powered way and securely run them in a lightweight manner. 
+
+## Architecture
+
+![architecture_UML](diagrams/UML-v2.1.png)
