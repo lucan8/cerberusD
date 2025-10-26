@@ -1,0 +1,9 @@
+# cerberusD
+
+## Product Vision
+FOR  anyone who wants to defend against malware,
+WHO value the ability to run a binary securely, without breaches,
+cerberusD is a secure task manager,
+THAT virtualizes processes in a sandbox,
+UNLIKE Docker/Podman,
+OUR PRODUCT can check all binaries for anomalies in an AI-powered way and securely run them in a lightweight manner. 
