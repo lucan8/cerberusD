@@ -53,7 +53,7 @@ it from making harmful changes to the host OS.
 Alex receives a desktop notification showing a security event summary and a
 recommendation to review the process.
 
-Upon inspection, he confirms the binary’s suspicious nature and deletes it — all
+Upon inspection, he confirms the binary’s suspicious nature and deletes it - all
 without any system damage or data loss.
 
 ### Outcome:
@@ -103,4 +103,4 @@ visibility and control over endpoint security.
 
 ## Architecture
 
-![architecture_UML](diagrams/UML-v3.1.png)
+![architecture_UML](diagrams/UML-v2.1.png)
