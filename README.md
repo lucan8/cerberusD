@@ -3,7 +3,7 @@
 ## Product Vision
 FOR  anyone who wants to defend against malware,
 
-WHO value the ability to run a binary securely, without breaches,
+WHO values the ability to run a binary securely, without breaches,
 
 cerberusD is a secure task manager,
 
