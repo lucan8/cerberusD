@@ -7,6 +7,12 @@
 #include <bpf/bpf_tracing.h>
 #include "../../util/syscalls_number.h"
 
+//these exist because my machine is dumb and does not automatically know this
+#ifndef BPF_MAP_TYPE_RINGBUF
+#define BPF_MAP_TYPE_RINGBUF 27
+#endif
+//remove it when you run locally
+
 typedef int pid_t;
 
 // WARNING: Setting this to 0 will produce massive output!
