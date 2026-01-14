@@ -5,8 +5,14 @@
 #include <linux/bpf.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
+#include "../../util/syscalls_number.h"
 
-#include "./syscalls_number.h"
+//these exist because my machine is dumb and does not automatically know this
+#ifndef BPF_MAP_TYPE_RINGBUF
+#define BPF_MAP_TYPE_RINGBUF 27
+#endif
+//remove it when you run locally
+
 typedef int pid_t;
 
 // WARNING: Setting this to 0 will produce massive output!
@@ -15,7 +21,7 @@ const pid_t pid_filter = 0;
 typedef struct event_t {
     int pid;
     char cmd[16];
-    char name[64];
+    SYSCALL_x86 syscall_id;
 } event_t;
 
 struct {
@@ -41,8 +47,6 @@ SEC("tp/raw_syscalls/sys_enter")
 int handle_all_syscalls(struct syscalls_ctx* ctx) {
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
     if (pid_filter && pid != pid_filter) return 0;
-    SYSCALL_x86 const syscall_id = ctx->id;
-    char const* const syscall_name = syscall_x86_to_string(syscall_id);
 
     struct event_t* e;
     e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
@@ -52,14 +56,7 @@ int handle_all_syscalls(struct syscalls_ctx* ctx) {
 
     e->pid = bpf_get_current_pid_tgid() >> 32;
     bpf_get_current_comm(&e->cmd, sizeof(e->cmd));
-
-#pragma clang loop unroll(full)
-    for (int i = 0; i < 32; i++) {
-        char c = syscall_name[i];
-        e->name[i] = c;
-        if (c == '\0') break;
-    }
-
+    e->syscall_id = ctx->id;
 
     // bpf_probe_read_kernel_str(&e->name, sizeof(e->name), syscall_name);
 
