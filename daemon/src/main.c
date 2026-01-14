@@ -1,14 +1,6 @@
 #include <bpf/libbpf.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <arpa/inet.h>
-#include<netinet/in.h>
 #include "main.skel.h"
 #include "../../util/syscalls_number.h"
-
-
 typedef struct event_t {
     int pid;
     char cmd[16];
@@ -60,7 +52,6 @@ handle_event(void* ctx, void* data, size_t data_sz) {
     // }
     printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
            e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
-    
     return 0;
 }
 
