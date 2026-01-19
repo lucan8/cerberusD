@@ -1,6 +1,7 @@
 import sklearn.cluster as cluster
 import numpy as np 
 import sys, joblib, socket, struct
+import os
 
 # Structure: 
 # i = int (pid)
@@ -22,11 +23,16 @@ class Event:
       
       return self
       
+def handle_send_pid(conn):
+   global RECV_BYTE_COUNT
+   print(f"Sending pid: {os.getpid()}")
+   conn.send(struct.pack("!i", os.getpid()))
 
-FORMAT = "<II16s"
-STRUCT_SIZE = struct.calcsize(FORMAT)
-FORMAT = "=i16si" 
-
+   resp = conn.recv(RECV_BYTE_COUNT).decode("ascii")
+   if resp == "GOT_PID":
+      print("Pid ignored successfully!")
+   else:
+      raise RuntimeError(f"Could not ignore pid: {resp}")
 
 PROCESS_TRAITS=1
 MODEL_PATH = "models/clustering/model"
@@ -35,6 +41,7 @@ clustering = joblib.load(MODEL_PATH)
 SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9301
 
+RECV_BYTE_COUNT = 4096
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.bind((SOCK_HOST, SOCK_PORT))
 
@@ -43,9 +50,12 @@ sock.listen()
 print("We are checking...")
 conn, addr  = sock.accept()
 
+print(f"Accepted new connection to {addr}")
+handle_send_pid(conn)
+
 with conn: 
   while True:
-   data = conn.recv(struct.calcsize(FORMAT))
+   data = conn.recv(RECV_BYTE_COUNT)
    if data:
       # Unpack and clean
       event = Event().from_bytes(data)
