@@ -19,15 +19,24 @@ typedef int pid_t;
 const pid_t pid_filter = 0;
 
 typedef struct event_t {
-    int pid;
+    pid_t pid;
     char cmd[16];
     SYSCALL_x86 syscall_id;
 } event_t;
 
+// Define a ringbuffer holding the actual event data
 struct {
     __uint(type, BPF_MAP_TYPE_RINGBUF);
     __uint(max_entries, 256 * 1024);
 } rb SEC(".maps");
+
+// Define a map for ignored PIDs
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 128);
+    __type(key, pid_t);   // PID
+    __type(value, uint8_t);  // Dummy value
+} ignored_pids SEC(".maps");
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
@@ -46,19 +55,27 @@ struct syscalls_ctx {
 SEC("tp/raw_syscalls/sys_enter")
 int handle_all_syscalls(struct syscalls_ctx* ctx) {
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
-    if (pid_filter && pid != pid_filter) return 0;
 
+    // Check if this PID is in our "ignore" map
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)){
+        return 0;
+    }
+    
+    // Just reduce output when developing
+    if (pid_filter && pid != pid_filter) 
+        return 0;
+
+    // Set-up event in the ringbuffer
     struct event_t* e;
     e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
     if (!e) {
         return 0;
     }
 
+    // Fill event with data
     e->pid = bpf_get_current_pid_tgid() >> 32;
     bpf_get_current_comm(&e->cmd, sizeof(e->cmd));
     e->syscall_id = ctx->id;
-
-    // bpf_probe_read_kernel_str(&e->name, sizeof(e->name), syscall_name);
 
     bpf_ringbuf_submit(e, 0);
     return 0;

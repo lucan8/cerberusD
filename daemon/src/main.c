@@ -6,24 +6,36 @@
 #include <unistd.h>
 #include "main.skel.h"
 #include "../../util/syscalls_number.h"
+#include <bpf/bpf.h>
 
-// POSSIBLE BUGS:
-// This is very slow. Every time a syscall happens, you perform a TCP handshake.
-// Risk of recursion: If your BPF program monitors connect or send syscalls, your handle_event might trigger a new BPF event, leading to an infinite loop or a system crash.
-// Solution: 
+typedef int pid_t;
+
 typedef struct event_t {
-    int pid;
+    pid_t pid;
     char cmd[16];
     SYSCALL_x86 syscall_id;
 } event_t;
 
 // This holds the extra arguments that are passed to handle_event
 struct env {
-    int sockfd;
+    int trust_engine_sock_fd;
 };
 
-int
-init_socket(const char* HOST, int PORT){
+int filter_pid(struct main_bpf *skel, pid_t pid) {
+    uint8_t value = 1;
+    
+    // Update map with the process id
+    int map_fd = bpf_map__fd(skel->maps.ignored_pids);
+    int err = bpf_map_update_elem(map_fd, &pid, &value, BPF_ANY);
+    if (err)
+        perror("Failed to update ignore map");
+    else
+        printf("Filtering PID: %d\n", pid);
+    
+    return err;
+}
+
+int init_socket(const char* HOST, int PORT){
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if(sock < 0){
         perror("Error creating socket\n");
@@ -49,14 +61,14 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
     struct event_t* e = data;
 
     // Send the data to the trust engine
-    if (send(e_ctx->sockfd, e, sizeof(struct event_t), 0) < 0) {
+    if (send(e_ctx->trust_engine_sock_fd, e, sizeof(struct event_t), 0) < 0) {
         perror("Send failed");
         return -1;
     }
 
     // Receive category from trust engine
     int category = 0;
-    if (recv(e_ctx->sockfd, &category, sizeof(category), 0) > 0) 
+    if (recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0) > 0) 
         printf("Category: %d\n", ntohl(category));
 
     printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
@@ -64,15 +76,59 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
     return 0;
 }
 
+int filter_trust_engine_pid(struct main_bpf *skel, int trust_engine_sock_fd){
+    // Receive pid from trust engine
+    pid_t pid = 0;
+
+    // Get trust engine pid
+    int err = recv(trust_engine_sock_fd, &pid, sizeof(pid), 0);
+    if (err < 0){
+        perror("recv trust engine pid");
+        return -1;
+    }
+
+    // Convert to host byte encoding
+    pid = ntohl(pid);
+    printf("Received trust engine pid: %d\n", pid);
+
+    char* resp = "GOT_PID";
+    int ret = 0;
+
+    // Filter pid
+    if (filter_pid(skel, pid)){
+        resp = "FILTER_PID_FAILED";
+        ret = -1;
+    }
+
+    // Send response(even if filter is unsuccessfull)
+    if (send(trust_engine_sock_fd, resp, strlen(resp), 0) < 0) {
+        perror("send trust engine response");
+        ret = -1;
+    }
+
+    return ret;
+}
+
+
 int main() {
     struct env my_env;
+    my_env.trust_engine_sock_fd = init_socket("127.0.0.1", 9301);
+    if (my_env.trust_engine_sock_fd < 0) 
+        return 1;
     
-    my_env.sockfd = init_socket("127.0.0.1", 9301);
-    if (my_env.sockfd < 0) return 1;
-
+    // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
+    
+    // Filter daemon(this proc) pid and attach skel
+    filter_pid(skel, getpid());
+
+    // Filter trust engine pid
+    filter_trust_engine_pid(skel, my_env.trust_engine_sock_fd);
+
+    // Attack skel
     main_bpf__attach(skel);
 
+    // Create ring buffer
     struct ring_buffer* rb = ring_buffer__new(
         bpf_map__fd(skel->maps.rb),
         handle_event,
@@ -80,10 +136,11 @@ int main() {
         NULL
     );
 
+    // Receive events
     while (true) {
         ring_buffer__poll(rb, 100);
     }
     
-    close(my_env.sockfd);
+    close(my_env.trust_engine_sock_fd);
     return 0;
 }

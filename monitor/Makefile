@@ -4,6 +4,7 @@ log: load
 	sudo bpftool prog tracelog
 
 load: skel
+	rm -f /sys/fs/bpf/monitor_prog
 	sudo bpftool prog load $(SRC).bpf.o /sys/fs/bpf/monitor_prog autoattach
 
 skel: build
