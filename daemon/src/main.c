@@ -6,13 +6,12 @@
 #include <unistd.h>
 #include "main.skel.h"
 #include "../../util/syscalls_number.h"
+#include <bpf/bpf.h>
 
-// POSSIBLE BUGS:
-// This is very slow. Every time a syscall happens, you perform a TCP handshake.
-// Risk of recursion: If your BPF program monitors connect or send syscalls, your handle_event might trigger a new BPF event, leading to an infinite loop or a system crash.
-// Solution: 
+typedef int pid_t;
+
 typedef struct event_t {
-    int pid;
+    pid_t pid;
     char cmd[16];
     SYSCALL_x86 syscall_id;
 } event_t;
@@ -22,8 +21,18 @@ struct env {
     int sockfd;
 };
 
-int
-init_socket(const char* HOST, int PORT){
+void filter_pid(struct main_bpf *skel, pid_t pid) {
+    uint8_t value = 1;
+    
+    // Update map with the process id
+    int map_fd = bpf_map__fd(skel->maps.ignored_pids);
+    if (bpf_map_update_elem(map_fd, &pid, &value, BPF_ANY) != 0) {
+        perror("Failed to update ignore map");
+    } else {
+        printf("Filtering PID: %d\n", pid);
+    }
+}
+int init_socket(const char* HOST, int PORT){
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if(sock < 0){
         perror("Error creating socket\n");
@@ -66,13 +75,17 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
 
 int main() {
     struct env my_env;
-    
     my_env.sockfd = init_socket("127.0.0.1", 9301);
     if (my_env.sockfd < 0) return 1;
-
+    
+    // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
+    
+    // Filter process pid and attach skel
+    filter_pid(skel, getpid());
     main_bpf__attach(skel);
 
+    // Create ring buffer
     struct ring_buffer* rb = ring_buffer__new(
         bpf_map__fd(skel->maps.rb),
         handle_event,
@@ -80,6 +93,7 @@ int main() {
         NULL
     );
 
+    // Receive events
     while (true) {
         ring_buffer__poll(rb, 100);
     }
