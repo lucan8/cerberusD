@@ -2,14 +2,25 @@
 
 #include <sys/socket.h>
 #include <netinet/in.h>
-
+#include <arpa/inet.h>
+#include <unistd.h>
 #include "main.skel.h"
 #include "../../util/syscalls_number.h"
+
+// POSSIBLE BUGS:
+// This is very slow. Every time a syscall happens, you perform a TCP handshake.
+// Risk of recursion: If your BPF program monitors connect or send syscalls, your handle_event might trigger a new BPF event, leading to an infinite loop or a system crash.
+// Solution: 
 typedef struct event_t {
     int pid;
     char cmd[16];
     SYSCALL_x86 syscall_id;
 } event_t;
+
+// This holds the extra arguments that are passed to handle_event
+struct env {
+    int sockfd;
+};
 
 int
 init_socket(const char* HOST, int PORT){
@@ -31,46 +42,48 @@ init_socket(const char* HOST, int PORT){
     }
     return sock;
 }
-int
-handle_event(void* ctx, void* data, size_t data_sz) {
+
+
+int handle_event(void* ctx, void* data, size_t data_sz) {
+    struct env *e_ctx = ctx;
     struct event_t* e = data;
-    //TODO: how do I give more parameters to the handle_event call?
-    int global_sock = init_socket("127.0.0.1", 9300);
-    if (global_sock < 0) return -1;
-    
-    if (send(global_sock, e, sizeof(struct event_t), 0) < 0) {
-         perror("Send failed - connection might be broken");
-         close(global_sock);
-         global_sock = -1; 
-         return -1;
+
+    // Send the data to the trust engine
+    if (send(e_ctx->sockfd, e, sizeof(struct event_t), 0) < 0) {
+        perror("Send failed");
+        return -1;
     }
-    
+
+    // Receive category from trust engine
     int category = 0;
-    ssize_t net_val= recv(global_sock, &category, sizeof(category), 0);
-    
-    //the server must have talked back if we get here, recv is blocking
-    if(net_val > 0){
-         int response = ntohl(net_val);
-         int pid = e -> pid;
-         printf("Categoria lui %d: %d\n", e->pid, &response);
-    }
+    if (recv(e_ctx->sockfd, &category, sizeof(category), 0) > 0) 
+        printf("Category: %d\n", ntohl(category));
+
     printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
            e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
     return 0;
 }
 
-int
-main() {
+int main() {
+    struct env my_env;
+    
+    my_env.sockfd = init_socket("127.0.0.1", 9301);
+    if (my_env.sockfd < 0) return 1;
+
     struct main_bpf* skel = main_bpf__open_and_load();
     main_bpf__attach(skel);
 
     struct ring_buffer* rb = ring_buffer__new(
         bpf_map__fd(skel->maps.rb),
         handle_event,
-        NULL, NULL
+        &my_env,  // This becomes 'ctx' in the handler
+        NULL
     );
 
     while (true) {
         ring_buffer__poll(rb, 100);
     }
+    
+    close(my_env.sockfd);
+    return 0;
 }
