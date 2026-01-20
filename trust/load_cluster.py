@@ -83,7 +83,7 @@ with conn:
       if now - initial_time > WINDOW_SIZE:  # we need a full window
         for process in list(process_tallies.keys()):
            #Assume that, for 469 syscalls, they have ID's ranging from 0 to 468, if not feel free to edit
-           process_feature_vector = [(process_tallies[i] if i in process_tallies else 0) for i in range(PROCESS_TRAITS)]
+           process_feature_vector = [process_tallies.get(i, 0) for i in range(PROCESS_TRAITS)]
            process_feature_vector = np.array(process_feature_vector)
 
            category = clustering.predict(process_feature_vector)
