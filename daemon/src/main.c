@@ -66,10 +66,15 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
         return -1;
     }
 
-    // Receive category from trust engine
-    int category = 0;
-    if (recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0) > 0) 
-        printf("Category: %d\n", ntohl(category));
+    // Receive anomaly score from trust engine
+    uint32_t net;
+    float anomaly_score;
+    if (recv(e_ctx->trust_engine_sock_fd, &net, sizeof(net), 0) > 0) {
+        net = ntohl(net);        
+        memcpy(&anomaly_score, &net, sizeof(net));
+
+        printf("Score: %f\n", anomaly_score);
+    }        
 
     printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
            e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
