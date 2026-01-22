@@ -8,6 +8,9 @@
 #include "../../util/syscalls_number.h"
 #include <bpf/bpf.h>
 
+//TODO: More error checking in main!
+//TODO: Recv should perhaps be unblocking
+
 typedef int pid_t;
 
 typedef struct event_t {
@@ -16,10 +19,34 @@ typedef struct event_t {
     SYSCALL_x86 syscall_id;
 } event_t;
 
+// struct trust_score_map_entry{
+//     pid_t pid;
+//     uint8_t score;
+// };
+
 // This holds the extra arguments that are passed to handle_event
 struct env {
     int trust_engine_sock_fd;
+    struct main_bpf* skel;
 };
+
+// struct trust_score_map_entry ts_entry_from_net(const struct trust_score_map_entry net_entry){
+//     struct trust_score_map_entry res = {.pid = ntohl(net_entry.pid), .score = ntohl(net_entry.score)};
+//     return res;
+// }
+
+int update_trust_score(const struct main_bpf* skel, pid_t pid, uint16_t score){
+      
+    // Update map with the process id
+    int map_fd = bpf_map__fd(skel->maps.trust_scores);
+    int err = bpf_map_update_elem(map_fd, &pid, &score, BPF_ANY);
+    if (err)
+        perror("Failed to update trust score map");
+    else
+        printf("PID: %d, SCORE: %d\n", pid, score);
+    
+    return err;
+}
 
 int filter_pid(struct main_bpf *skel, pid_t pid) {
     uint8_t value = 1;
@@ -66,10 +93,13 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
         return -1;
     }
 
-    // Receive category from trust engine
+    // Receive category from trust engine and update map
     int category = 0;
-    if (recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0) > 0) 
-        printf("Category: %d\n", ntohl(category));
+    if (recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0) > 0 && category >= 0){
+        printf("Received net category %d\n", category);
+        category = ntohl(category);
+        update_trust_score(e_ctx->skel, e->pid, category);
+    }
 
     printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
            e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
@@ -118,7 +148,21 @@ int main() {
     
     // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
+    my_env.skel = skel;
     
+    // Define where to pin the trust score map
+    const char *pin_path = "/sys/fs/bpf/trust_scores";
+
+    // Check if it's already pinned remove it
+    unlink(pin_path);
+
+    // Pin the map
+    int err = bpf_map__pin(skel->maps.trust_scores, pin_path);
+    if (err) {
+        perror("bpf_map__pin on trust scores");
+        return -1;
+    }
+
     // Filter daemon(this proc) pid and attach skel
     filter_pid(skel, getpid());
 

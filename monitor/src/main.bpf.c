@@ -38,6 +38,16 @@ struct {
     __type(value, uint8_t);  // Dummy value
 } ignored_pids SEC(".maps");
 
+// Define a map for trust scores
+// Possible overflow bug: using byte for value in the ideea that trust score is between 0-100
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 10240);
+    __type(key, pid_t);   // PID
+    __type(value, uint16_t); // Trust Score (0-100), put 2 bytes just for safety
+    __uint(pinning, LIBBPF_PIN_BY_NAME); // Tells libbpf to support pinning to allow access to the map for outside procs
+} trust_scores SEC(".maps");
+
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
 // This matches the format found in:
