@@ -3,6 +3,7 @@ import numpy as np
 import sys, joblib, socket, struct
 import os, time
 from collections import deque, defaultdict, Counter
+
 # Structure: 
 # i = int (pid)
 # 16s = 16 chars (cmd)
@@ -42,7 +43,7 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9301
 
 RECV_BYTE_COUNT = 4096
-WINDOW_SIZE = 60 #Hold information going back 60 seconds 
+WINDOW_SIZE = 30 #Hold information going back 60 seconds 
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.bind((SOCK_HOST, SOCK_PORT))
 
@@ -67,26 +68,30 @@ with conn:
       print(f"Received: PID={event.pid}, CMD={event.cmd}, Syscall={event.syscall_id}")
       # send it to the queues
       now = time.time()
-      process_windows[event.pid].append(event.syscall_id)
+      process_windows[event.pid].append((now, event.syscall_id))
       process_tallies[event.pid][event.syscall_id] += 1
 
-      # cleanup old syscall data 
-      for process in list(process_windows.keys()):
-         curr_window = process_windows[process]
-         while curr_window and now - curr_window[0][0] < WINDOW_SIZE:
-            _, old_val = curr_window.popleft()
-            process_tallies[process][old_val] -= 1
-            if  process_tallies[process][old_val] == 0:
-               del process_tallies[process][old_val]
+      # cleanup old syscall data       
+      process = event.pid
+      curr_window = process_windows[process]         
+      while curr_window and now - curr_window[0][0] > WINDOW_SIZE:            
+         _, old_val = curr_window.popleft()
+         process_tallies[process][old_val] -= 1
+         if  process_tallies[process][old_val] == 0:
+            del process_tallies[process][old_val]
       
       # now send the cleaned-up feature vectors to the model for checking
-      if now - initial_time > WINDOW_SIZE:  # we need a full window
-        for process in list(process_tallies.keys()):
-           #Assume that, for 469 syscalls, they have ID's ranging from 0 to 468, if not feel free to edit
-           process_feature_vector = [process_tallies.get(i, 0) for i in range(PROCESS_TRAITS)]
-           process_feature_vector = np.array(process_feature_vector)
+      if now - initial_time > WINDOW_SIZE:  # we need a full window        
+         #Assume that, for 469 syscalls, they have ID's ranging from 0 to 468, if not feel free to edit
+         process_feature_vector = [process_tallies[process].get(i, 0) for i in range(PROCESS_TRAITS)]
+         process_feature_vector = np.array(process_feature_vector)
 
-           category = clustering.predict(process_feature_vector)
-          
-           response = struct.pack("!i", category) # '!' ensures Network Order (Big Endian)
-           conn.send(response)
+         category = clustering.predict(process_feature_vector.reshape(1, -1))
+         cluster_id = int(category[0])
+         
+         response = struct.pack("!i", cluster_id) # '!' ensures Network Order (Big Endian)
+         conn.send(response)
+      else: # send a dummy response to have the daemon exit its event handler
+         response = struct.pack("!i", -1) # '!' ensures Network Order (Big Endian)
+         conn.send(response)
+
