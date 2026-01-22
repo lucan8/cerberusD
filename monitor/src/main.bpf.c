@@ -5,7 +5,7 @@
 #include <linux/bpf.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
-#include "../../util/syscalls_number.h"
+#include "../../util/defs.h"
 
 //these exist because my machine is dumb and does not automatically know this
 #ifndef BPF_MAP_TYPE_RINGBUF
@@ -13,16 +13,9 @@
 #endif
 //remove it when you run locally
 
-typedef int pid_t;
 
 // WARNING: Setting this to 0 will produce massive output!
 const pid_t pid_filter = 0;
-
-typedef struct event_t {
-    pid_t pid;
-    char cmd[16];
-    SYSCALL_x86 syscall_id;
-} event_t;
 
 // Define a ringbuffer holding the actual event data
 struct {

@@ -5,35 +5,19 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include "main.skel.h"
-#include "../../util/syscalls_number.h"
+#include "../../util/util.h"
 #include <bpf/bpf.h>
 
+//TODO: FIX PYTHON SEND RECEIVE ENDINESS
 //TODO: More error checking in main!
 //TODO: Recv should perhaps be unblocking
-
-typedef int pid_t;
-
-typedef struct event_t {
-    pid_t pid;
-    char cmd[16];
-    SYSCALL_x86 syscall_id;
-} event_t;
-
-// struct trust_score_map_entry{
-//     pid_t pid;
-//     uint8_t score;
-// };
 
 // This holds the extra arguments that are passed to handle_event
 struct env {
     int trust_engine_sock_fd;
+    int sandbox_sock_fd;
     struct main_bpf* skel;
 };
-
-// struct trust_score_map_entry ts_entry_from_net(const struct trust_score_map_entry net_entry){
-//     struct trust_score_map_entry res = {.pid = ntohl(net_entry.pid), .score = ntohl(net_entry.score)};
-//     return res;
-// }
 
 int update_trust_score(const struct main_bpf* skel, pid_t pid, uint16_t score){
       
@@ -62,47 +46,38 @@ int filter_pid(struct main_bpf *skel, pid_t pid) {
     return err;
 }
 
-int init_socket(const char* HOST, int PORT){
-    int sock = socket(AF_INET, SOCK_STREAM, 0);
-    if(sock < 0){
-        perror("Error creating socket\n");
-        return -1;
-    }
-    struct sockaddr_in serv_addr;
-    memset(&serv_addr, 0, sizeof(serv_addr));
-    serv_addr.sin_family = AF_INET;
-    serv_addr.sin_port = htons(PORT);
-    inet_pton(AF_INET, HOST, &serv_addr.sin_addr);
-    
-    if (connect(sock, (struct sockaddr*)&serv_addr, sizeof(serv_addr)) < 0) {
-        perror("Connection Failed");
-        close(sock);
-        return -1;
-    }
-    return sock;
-}
-
-
 int handle_event(void* ctx, void* data, size_t data_sz) {
     struct env *e_ctx = ctx;
     struct event_t* e = data;
 
+    printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
+        e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
+
     // Send the data to the trust engine
     if (send(e_ctx->trust_engine_sock_fd, e, sizeof(struct event_t), 0) < 0) {
-        perror("Send failed");
+        perror("Send to trust failed");
         return -1;
     }
 
-    // Receive category from trust engine and update map
-    int category = 0;
-    if (recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0) > 0 && category >= 0){
-        printf("Received net category %d\n", category);
-        category = ntohl(category);
-        update_trust_score(e_ctx->skel, e->pid, category);
-    }
+    // Receive category from trust engine
+    int category = -1;
+    int bytes_recv = recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0);
 
-    printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
-           e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
+    // Nothing to receive, early return
+    if (bytes_recv <= 0 || category < 0)
+        return 0;
+
+    // Update bpf map
+    category = ntohl(category);
+    update_trust_score(e_ctx->skel, e->pid, category);
+
+    // Send pid and score to sandbox daemon
+    struct trust_score_map_entry entry = {.pid=e->pid, .score=category};
+    entry = ts_entry_to_net(&entry);
+    if (send(e_ctx->sandbox_sock_fd, &entry, sizeof(entry), 0) < 0) {
+        perror("Send to sandbox failed");
+        return -1;
+    }
     return 0;
 }
 
@@ -142,8 +117,12 @@ int filter_trust_engine_pid(struct main_bpf *skel, int trust_engine_sock_fd){
 
 int main() {
     struct env my_env;
+
+    // Setup sockets for trust engine and sandbox
     my_env.trust_engine_sock_fd = init_socket("127.0.0.1", 9301);
-    if (my_env.trust_engine_sock_fd < 0) 
+    my_env.sandbox_sock_fd = init_socket("127.0.0.1", 9302);
+
+    if (my_env.trust_engine_sock_fd < 0 || my_env.sandbox_sock_fd < 0) 
         return 1;
     
     // Load the skel

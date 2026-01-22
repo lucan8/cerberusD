@@ -42,7 +42,7 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9301
 
 RECV_BYTE_COUNT = 4096
-WINDOW_SIZE = 30 #Hold information going back 60 seconds 
+WINDOW_SIZE = 10 #Hold information going back 60 seconds 
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.bind((SOCK_HOST, SOCK_PORT))
 
