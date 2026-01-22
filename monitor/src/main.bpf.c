@@ -5,7 +5,7 @@
 #include <linux/bpf.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
-#include "../../util/syscalls_number.h"
+#include "../../util/defs.h"
 
 //these exist because my machine is dumb and does not automatically know this
 #ifndef BPF_MAP_TYPE_RINGBUF
@@ -13,16 +13,9 @@
 #endif
 //remove it when you run locally
 
-typedef int pid_t;
 
 // WARNING: Setting this to 0 will produce massive output!
 const pid_t pid_filter = 0;
-
-typedef struct event_t {
-    pid_t pid;
-    char cmd[16];
-    SYSCALL_x86 syscall_id;
-} event_t;
 
 // Define a ringbuffer holding the actual event data
 struct {
@@ -37,6 +30,16 @@ struct {
     __type(key, pid_t);   // PID
     __type(value, uint8_t);  // Dummy value
 } ignored_pids SEC(".maps");
+
+// Define a map for trust scores
+// Possible overflow bug: using byte for value in the ideea that trust score is between 0-100
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 10240);
+    __type(key, pid_t);   // PID
+    __type(value, uint16_t); // Trust Score (0-100), put 2 bytes just for safety
+    __uint(pinning, LIBBPF_PIN_BY_NAME); // Tells libbpf to support pinning to allow access to the map for outside procs
+} trust_scores SEC(".maps");
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 

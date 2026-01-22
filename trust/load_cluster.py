@@ -1,7 +1,8 @@
 import sklearn.cluster as cluster
 import numpy as np 
 import sys, joblib, socket, struct
-import os
+import os, time
+from collections import deque, defaultdict, Counter
 
 # Structure: 
 # i = int (pid)
@@ -9,7 +10,6 @@ import os
 # i = int (syscall_id)
 class Event:
    def __init__(self, pid: int = 0, cmd: str = "", syscall_id: int = 0):
-      print(pid)
       self.pid = pid
       self.cmd = cmd
       self.syscall_id = syscall_id
@@ -34,7 +34,7 @@ def handle_send_pid(conn):
    else:
       raise RuntimeError(f"Could not ignore pid: {resp}")
 
-PROCESS_TRAITS=1
+PROCESS_TRAITS=469
 MODEL_PATH = "models/clustering/model"
 clustering = joblib.load(MODEL_PATH) 
 
@@ -42,6 +42,7 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9301
 
 RECV_BYTE_COUNT = 4096
+WINDOW_SIZE = 10 #Hold information going back 60 seconds 
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.bind((SOCK_HOST, SOCK_PORT))
 
@@ -53,6 +54,10 @@ conn, addr  = sock.accept()
 print(f"Accepted new connection to {addr}")
 handle_send_pid(conn)
 
+# We will keep a sliding window of (timestamp, )
+process_windows = defaultdict(deque)
+process_tallies = defaultdict(Counter) # a Python frequency vector that's actually smart
+initial_time = time.time()
 with conn: 
   while True:
    data = conn.recv(RECV_BYTE_COUNT)
@@ -60,12 +65,33 @@ with conn:
       # Unpack and clean
       event = Event().from_bytes(data)
       print(f"Received: PID={event.pid}, CMD={event.cmd}, Syscall={event.syscall_id}")
+      # send it to the queues
+      now = time.time()
+      process_windows[event.pid].append((now, event.syscall_id))
+      process_tallies[event.pid][event.syscall_id] += 1
+
+      # cleanup old syscall data       
+      process = event.pid
+      curr_window = process_windows[process]         
+      while curr_window and now - curr_window[0][0] > WINDOW_SIZE:            
+         _, old_val = curr_window.popleft()
+         process_tallies[process][old_val] -= 1
+         if  process_tallies[process][old_val] == 0:
+            del process_tallies[process][old_val]
       
-      # Predict category only using syscall_id for now
-      # The wrapping is done because predict expects arg of shape (sample_count, feature_size), and the result is (sample_count,)
-      category = clustering.predict([[event.syscall_id]])[0]
-      
-      print(f"Category: {category}")
-      # Send response
-      response = struct.pack("!i", category) # '!' ensures Network Order (Big Endian)
-      conn.send(response)
+      # now send the cleaned-up feature vectors to the model for checking
+      if now - initial_time > WINDOW_SIZE:  # we need a full window        
+         #Assume that, for 469 syscalls, they have ID's ranging from 0 to 468, if not feel free to edit
+         process_feature_vector = [process_tallies[process].get(i, 0) for i in range(PROCESS_TRAITS)]
+         process_feature_vector = np.array(process_feature_vector)
+
+         category = clustering.predict(process_feature_vector.reshape(1, -1))
+         cluster_id = int(category[0])
+         
+         response = struct.pack("!i", cluster_id) # '!' ensures Network Order (Big Endian)
+         conn.send(response)
+         print(f"Category:{cluster_id}")
+      else: # send a dummy response to have the daemon exit its event handler
+         response = struct.pack("!i", -1) # '!' ensures Network Order (Big Endian)
+         conn.send(response)
+

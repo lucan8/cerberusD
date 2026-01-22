@@ -5,21 +5,32 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include "main.skel.h"
-#include "../../util/syscalls_number.h"
+#include "../../util/util.h"
 #include <bpf/bpf.h>
 
-typedef int pid_t;
-
-typedef struct event_t {
-    pid_t pid;
-    char cmd[16];
-    SYSCALL_x86 syscall_id;
-} event_t;
+//TODO: FIX PYTHON SEND RECEIVE ENDINESS
+//TODO: More error checking in main!
+//TODO: Recv should perhaps be unblocking
 
 // This holds the extra arguments that are passed to handle_event
 struct env {
     int trust_engine_sock_fd;
+    int sandbox_sock_fd;
+    struct main_bpf* skel;
 };
+
+int update_trust_score(const struct main_bpf* skel, pid_t pid, uint16_t score){
+      
+    // Update map with the process id
+    int map_fd = bpf_map__fd(skel->maps.trust_scores);
+    int err = bpf_map_update_elem(map_fd, &pid, &score, BPF_ANY);
+    if (err)
+        perror("Failed to update trust score map");
+    else
+        printf("PID: %d, SCORE: %d\n", pid, score);
+    
+    return err;
+}
 
 int filter_pid(struct main_bpf *skel, pid_t pid) {
     uint8_t value = 1;
@@ -35,44 +46,38 @@ int filter_pid(struct main_bpf *skel, pid_t pid) {
     return err;
 }
 
-int init_socket(const char* HOST, int PORT){
-    int sock = socket(AF_INET, SOCK_STREAM, 0);
-    if(sock < 0){
-        perror("Error creating socket\n");
-        return -1;
-    }
-    struct sockaddr_in serv_addr;
-    memset(&serv_addr, 0, sizeof(serv_addr));
-    serv_addr.sin_family = AF_INET;
-    serv_addr.sin_port = htons(PORT);
-    inet_pton(AF_INET, HOST, &serv_addr.sin_addr);
-    
-    if (connect(sock, (struct sockaddr*)&serv_addr, sizeof(serv_addr)) < 0) {
-        perror("Connection Failed");
-        close(sock);
-        return -1;
-    }
-    return sock;
-}
-
-
 int handle_event(void* ctx, void* data, size_t data_sz) {
     struct env *e_ctx = ctx;
     struct event_t* e = data;
 
+    printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
+        e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
+
     // Send the data to the trust engine
     if (send(e_ctx->trust_engine_sock_fd, e, sizeof(struct event_t), 0) < 0) {
-        perror("Send failed");
+        perror("Send to trust failed");
         return -1;
     }
 
     // Receive category from trust engine
-    int category = 0;
-    if (recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0) > 0) 
-        printf("Category: %d\n", ntohl(category));
+    int category = -1;
+    int bytes_recv = recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0);
 
-    printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
-           e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
+    // Nothing to receive, early return
+    if (bytes_recv <= 0 || category < 0)
+        return 0;
+
+    // Update bpf map
+    category = ntohl(category);
+    update_trust_score(e_ctx->skel, e->pid, category);
+
+    // Send pid and score to sandbox daemon
+    struct trust_score_map_entry entry = {.pid=e->pid, .score=category};
+    entry = ts_entry_to_net(&entry);
+    if (send(e_ctx->sandbox_sock_fd, &entry, sizeof(entry), 0) < 0) {
+        perror("Send to sandbox failed");
+        return -1;
+    }
     return 0;
 }
 
@@ -112,13 +117,31 @@ int filter_trust_engine_pid(struct main_bpf *skel, int trust_engine_sock_fd){
 
 int main() {
     struct env my_env;
+
+    // Setup sockets for trust engine and sandbox
     my_env.trust_engine_sock_fd = init_socket("127.0.0.1", 9301);
-    if (my_env.trust_engine_sock_fd < 0) 
+    my_env.sandbox_sock_fd = init_socket("127.0.0.1", 9302);
+
+    if (my_env.trust_engine_sock_fd < 0 || my_env.sandbox_sock_fd < 0) 
         return 1;
     
     // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
+    my_env.skel = skel;
     
+    // Define where to pin the trust score map
+    const char *pin_path = "/sys/fs/bpf/trust_scores";
+
+    // Check if it's already pinned remove it
+    unlink(pin_path);
+
+    // Pin the map
+    int err = bpf_map__pin(skel->maps.trust_scores, pin_path);
+    if (err) {
+        perror("bpf_map__pin on trust scores");
+        return -1;
+    }
+
     // Filter daemon(this proc) pid and attach skel
     filter_pid(skel, getpid());
 

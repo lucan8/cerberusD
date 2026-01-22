@@ -3,9 +3,9 @@
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
-#include <sys/stat.h>
 #include <sys/types.h>
-#include <dirent.h>
+#include "../../util/util.h"
+#include <sys/stat.h>
 
 #define PARENT_CGROUP_PATH "/sys/fs/cgroup/sandbox_jail"
 #define ROOT_CGROUP_PATH "/sys/fs/cgroup/cgroup.procs"
@@ -22,24 +22,6 @@ struct cgroup_limits{
     size_t max_pid_count;
 };
 
-
-int is_file_empty(char *file_path) {
-    int fd = open(file_path, O_RDONLY);
-    if (fd < 0){
-        perror("is_file_empty: open");
-        return -1;
-    }
-
-    char b;
-    int bytes_read = read(fd, &b, 1);
-    if (bytes_read < 0){
-        perror("is_file_empty: read");
-        return -1;
-    }
-
-    return bytes_read == 0;
-}
-
 int write_limit(char limit_str[], char limit_path[]){
     int fd = open(limit_path, O_WRONLY);
     if (fd < 0){
@@ -52,7 +34,7 @@ int write_limit(char limit_str[], char limit_path[]){
     write(fd, limit_str, strlen(limit_str));
     close(fd);
 
-    printf("Wrote limit %s to %s\n", limit_str, limit_path);
+    // printf("Wrote limit %s to %s\n", limit_str, limit_path);
     return 0;
 }
 
@@ -83,7 +65,7 @@ int write_limits(const struct cgroup_limits* limits, char proc_cgroup[]){
 }
 
 int throttle_process(int pid) {
-    printf("Jail location: %s\n", PARENT_CGROUP_PATH);
+    // printf("Jail location: %s\n", PARENT_CGROUP_PATH);
 
     // Create a new dir for this process
     char proc_cgroup[256];
@@ -180,9 +162,35 @@ int unthrottle_process(int pid){
 }
 
 int main(){
-    init_parent_cgroup();
+    if (init_parent_cgroup() < 0)
+        return -1;
 
-    pid_t pid = 4399;
-    throttle_process(pid);
-    unthrottle_process(pid);
+    int sock_fd = init_server("127.0.0.1", 9302);
+    if (sock_fd < 0)
+        return -1;
+
+    // TO limit output
+    int proc_count = 5;
+
+    size_t layer1_thr = 70;
+    while (proc_count--){
+        // Get pid and trust score from main daemon
+        struct trust_score_map_entry entry;
+        if (recv(sock_fd, &entry, sizeof(entry), 0) <= 0) {
+            perror("Receive main daemon failed");
+            return -1;
+        }
+
+        entry = ts_entry_from_net(&entry);
+        printf("Received PID: %d, SCORE: %d\n", entry.pid, entry.score);
+        
+        // Below first threshold, throttle (also unthrottle in dev stage)
+        if (entry.score < layer1_thr){
+            printf("Applying layer1 protection to PID %d...\n", entry.pid);
+
+            throttle_process(entry.pid);
+            unthrottle_process(entry.pid);
+            printf("\n------------------------\n");
+        }
+    }
 }
