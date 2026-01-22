@@ -11,7 +11,7 @@ class Logger:
         self.score_sum = 0.0
         self.score_count = 0
 
-    def log_score(self, pid, cmd, cluster_id, score):
+    def log_score(self, model, pid, cmd, cluster_id, score):
         now = time.time()
 
         self.score_sum += score
@@ -19,7 +19,7 @@ class Logger:
 
         if score > self.threshold:
             self.log.write(
-                f"[ANOMALY] ts={now:.3f} "
+                f"[ANOMALY - {model}] ts={now:.3f} "
                 f"pid={pid} cmd={cmd} "
                 f"cluster={cluster_id} "
                 f"score={score:.4f}\n"
@@ -38,6 +38,12 @@ class Logger:
             self.last_logged_avg_time = now
             self.score_sum = 0.0
             self.score_count = 0
+
+    def log_debug(self, now, msg):
+        self.log.write(
+                f"[DEBUG] ts={now:.3f} "
+                f"{msg}\n"                
+            )
 
     def close(self):
         self.log.close()
