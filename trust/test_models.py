@@ -2,10 +2,9 @@ import numpy as np
 import socket, struct, os, time
 from collections import deque, defaultdict, Counter
 from sklearn.cluster import MiniBatchKMeans
+from logger import *
 
-# ==============================
 # CONFIG
-# ==============================
 PROCESS_TRAITS = 469          # number of syscall IDs
 WINDOW_SIZE = 30              # seconds
 EMA_ALPHA = 0.3
@@ -18,9 +17,13 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9301
 RECV_BYTE_COUNT = 4096
 
-# ==============================
+LOG_PATH = 'logs/anomaly_scores.txt'
+ANOMALY_THRESHOLD = 2.5
+LOG_AVG_SCORE_INTERVAL = 30 # seconds
+
+logger = Logger(LOG_PATH, ANOMALY_THRESHOLD, LOG_AVG_SCORE_INTERVAL)
+
 # EVENT STRUCT
-# ==============================
 class Event:
     def __init__(self):
         self.pid = 0
@@ -33,9 +36,7 @@ class Event:
         self.cmd = self.cmd.decode("ascii").strip("\x00")
         return self
 
-# ==============================
 # ONLINE KMEANS
-# ==============================
 kmeans = MiniBatchKMeans(
     n_clusters=N_CLUSTERS,
     batch_size=KMEANS_BATCH,
@@ -44,16 +45,12 @@ kmeans = MiniBatchKMeans(
 kmeans_initialized = False
 cluster_fit_buffer = []
 
-# ==============================
 # EMA STATE (per cluster)
-# ==============================
 cluster_ema = np.zeros((N_CLUSTERS, PROCESS_TRAITS), dtype=np.float32)
 cluster_dev = np.ones((N_CLUSTERS, PROCESS_TRAITS), dtype=np.float32)
 cluster_initialized = np.zeros(N_CLUSTERS, dtype=bool)
 
-# ==============================
-# SOCKET SETUP
-# ==============================
+# Setup socket
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.bind((SOCK_HOST, SOCK_PORT))
 sock.listen()
@@ -66,16 +63,12 @@ print(f"Connected to {addr}")
 conn.send(struct.pack("!i", os.getpid()))
 conn.recv(RECV_BYTE_COUNT)
 
-# ==============================
-# PROCESS STATE
-# ==============================
+# Pr
 process_windows = defaultdict(deque)
 process_tallies = defaultdict(Counter)
 initial_time = time.time()
 
-# ==============================
 # MAIN LOOP
-# ==============================
 with conn:
     while True:
         data = conn.recv(RECV_BYTE_COUNT)
@@ -84,10 +77,8 @@ with conn:
 
         event = Event().from_bytes(data)
         now = time.time()
-
-        # --------------------------
-        # Update sliding window
-        # --------------------------
+        
+        # Update sliding window        
         process_windows[event.pid].append((now, event.syscall_id))
         process_tallies[event.pid][event.syscall_id] += 1
 
@@ -96,24 +87,18 @@ with conn:
             process_tallies[event.pid][old_syscall] -= 1
             if process_tallies[event.pid][old_syscall] == 0:
                 del process_tallies[event.pid][old_syscall]
-
-        # --------------------------
+        
         # Require full window
-        # --------------------------
         if now - initial_time < WINDOW_SIZE:
             conn.send(struct.pack("!f", 0.0))
             continue
-
-        # --------------------------
+    
         # Build syscall feature vector
-        # --------------------------
         x = np.zeros(PROCESS_TRAITS, dtype=np.float32)
         for sid, cnt in process_tallies[event.pid].items():
             x[sid] = cnt
-
-        # --------------------------
+    
         # Train KMeans incrementally
-        # --------------------------
         cluster_fit_buffer.append(x)
         if len(cluster_fit_buffer) >= KMEANS_BATCH:
             kmeans.partial_fit(np.array(cluster_fit_buffer))
@@ -123,15 +108,11 @@ with conn:
         if not kmeans_initialized:
             conn.send(struct.pack("!f", 0.0))
             continue
-
-        # --------------------------
-        # Cluster assignment
-        # --------------------------
+    
+        # Cluster assignment        
         cluster_id = int(kmeans.predict(x.reshape(1, -1))[0])
-
-        # --------------------------
-        # EMA update + scoring
-        # --------------------------
+        
+        # EMA update + scoring        
         if not cluster_initialized[cluster_id]:
             cluster_ema[cluster_id] = x
             cluster_dev[cluster_id] = np.ones(PROCESS_TRAITS)
@@ -155,8 +136,13 @@ with conn:
                 )
             else:
                 anomaly_score = 0.0
-
-        # --------------------------
+        
+        # Log anomaly score
+        logger.log_score(
+            event.pid,
+            event.cmd,
+            cluster_id,
+            anomaly_score
+        )
         # Send anomaly score
-        # --------------------------
         conn.send(struct.pack("!f", anomaly_score))
