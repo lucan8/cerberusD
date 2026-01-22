@@ -10,7 +10,6 @@ from collections import deque, defaultdict, Counter
 # i = int (syscall_id)
 class Event:
    def __init__(self, pid: int = 0, cmd: str = "", syscall_id: int = 0):
-      print(pid)
       self.pid = pid
       self.cmd = cmd
       self.syscall_id = syscall_id
@@ -91,6 +90,7 @@ with conn:
          
          response = struct.pack("!i", cluster_id) # '!' ensures Network Order (Big Endian)
          conn.send(response)
+         print(f"Category:{cluster_id}")
       else: # send a dummy response to have the daemon exit its event handler
          response = struct.pack("!i", -1) # '!' ensures Network Order (Big Endian)
          conn.send(response)
