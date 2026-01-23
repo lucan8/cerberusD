@@ -1,5 +1,4 @@
 #include <bpf/libbpf.h>
-
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -81,27 +80,27 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
     return SUCCESS_CODE;
 }
 
-int filter_trust_engine_pid(struct main_bpf *skel, int trust_engine_sock_fd){
+int get_and_filter_pid(struct main_bpf *skel, int sock_fd){
     // Receive pid from trust engine
     pid_t pid = 0;
 
     // Get trust engine pid
-    int err = recv(trust_engine_sock_fd, &pid, sizeof(pid), 0);
+    int err = recv(sock_fd, &pid, sizeof(pid), 0);
     if (err < 0){
-        perror("recv trust engine pid");
+        perror("get_and_filter_pid: recv pid");
         return FAIL_CODE;
     }
 
     // Convert to host byte encoding
     pid = ntohl(pid);
-    printf("Received trust engine pid: %d\n", pid);
+    printf("Received pid: %d\n", pid);
 
     // Filter pid
     int resp = htonl(filter_pid(skel, pid));
     
     // Send the error code back to trust
-    if (send(trust_engine_sock_fd, &resp, sizeof(resp), 0) < 0) {
-        perror("send trust engine response");
+    if (send(sock_fd, &resp, sizeof(resp), 0) < 0) {
+        perror("get_and_filter_pid: send response");
         resp = FAIL_CODE;
     }
 
@@ -122,25 +121,15 @@ int main() {
     // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
     my_env.skel = skel;
-    
-    // Define where to pin the trust score map
-    const char *pin_path = "/sys/fs/bpf/trust_scores";
-
-    // Check if it's already pinned remove it
-    unlink(pin_path);
-
-    // Pin the map
-    int err = bpf_map__pin(skel->maps.trust_scores, pin_path);
-    if (err) {
-        perror("bpf_map__pin on trust scores");
-        return FAIL_CODE;
-    }
 
     // Filter daemon(this proc) pid and attach skel
     filter_pid(skel, getpid());
 
     // Filter trust engine pid
-    filter_trust_engine_pid(skel, my_env.trust_engine_sock_fd);
+    get_and_filter_pid(skel, my_env.trust_engine_sock_fd);
+
+    // Filter sandbox engine pid
+    get_and_filter_pid(skel, my_env.sandbox_sock_fd);
 
     // Attack skel
     main_bpf__attach(skel);
@@ -159,5 +148,6 @@ int main() {
     }
     
     close(my_env.trust_engine_sock_fd);
+    close(my_env.sandbox_sock_fd);
     return SUCCESS_CODE;
 }

@@ -97,10 +97,10 @@ int is_file_empty(char *file_path) {
 
     char b;
     int bytes_read = read(fd, &b, 1);
-    if (bytes_read < 0){
+    if (bytes_read < 0)
         perror("is_file_empty: read");
-        return -1;
-    }
+    
+    close(fd);
 
     return bytes_read == 0;
 }

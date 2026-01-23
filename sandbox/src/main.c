@@ -28,14 +28,14 @@ int write_limit(char limit_str[], char limit_path[]){
         char err_msg[100];
         sprintf(err_msg, "ERROR: write_limit: open on %s", limit_path);
         perror(err_msg);
-        return -1;
+        return FAIL_CODE;
     }
 
     write(fd, limit_str, strlen(limit_str));
     close(fd);
 
     // printf("Wrote limit %s to %s\n", limit_str, limit_path);
-    return 0;
+    return SUCCESS_CODE;
 }
 
 // Writes limits to proc_group
@@ -45,23 +45,23 @@ int write_limits(const struct cgroup_limits* limits, char proc_cgroup[]){
     sprintf(cpu_limit_path, "%s/cpu.max", proc_cgroup);
     sprintf(cpu_limit_str, "%zu 100000", limits->max_cpu_usage);
     if (write_limit(cpu_limit_str, cpu_limit_path))
-        return -1;
+        return FAIL_CODE;
 
     // Set memory limit (eg: 50MB)
     char mem_limit_path[512], mem_limit_str[20];
     sprintf(mem_limit_path, "%s/memory.high", proc_cgroup);
     sprintf(mem_limit_str, "%zuM", limits->max_mem_usage);
     if (write_limit(mem_limit_str, mem_limit_path))
-        return -1;
+        return FAIL_CODE;
 
     // Set pid count limit (eg: 10)
     char pid_limit_path[512], pid_limit_str[20];
     sprintf(pid_limit_path, "%s/pids.max", proc_cgroup);
     sprintf(pid_limit_str, "%zu", limits->max_pid_count);
     if (write_limit(pid_limit_str, pid_limit_path))
-        return -1;
+        return FAIL_CODE;
     
-    return 0;
+    return SUCCESS_CODE;
 }
 
 int throttle_process(int pid) {
@@ -75,11 +75,11 @@ int throttle_process(int pid) {
     if (err < 0){
         if (errno == EEXIST){ // No error return if the process is already in a cgroup 
             printf("Process %d is already in a cgroup!\n", pid);
-            return 0;
+            return SUCCESS_CODE;
         }
         else{ // Actual error
             perror("throttle_process: mkdir on proc_cgroup");
-            return -1;
+            return FAIL_CODE;
         }
     }
 
@@ -91,7 +91,7 @@ int throttle_process(int pid) {
     int fd = open(procs_path, O_WRONLY);
     if (fd < 0){
         perror("throttle_process: open cgroup.procs");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Write the pid to cgroups.procs
@@ -99,7 +99,7 @@ int throttle_process(int pid) {
     close(fd);
     if (err < 0){
         perror("throttle_process: writing pid to cgroup.procs");
-        return -1;
+        return FAIL_CODE;
     }
 
     printf("Opened %s successfully!\n", procs_path);
@@ -115,7 +115,7 @@ int init_parent_cgroup(){
     // Create root cgroup
     if (mkdir(PARENT_CGROUP_PATH, 0755) < 0 && errno != EEXIST){
         perror("ERROR: mkdir on PARENT_CGROUP_PATH");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Open subtree control
@@ -125,7 +125,7 @@ int init_parent_cgroup(){
     int fd = open(control_path, O_WRONLY);
     if (fd < 0) {
         perror("ERROR: init_parent_cgroup: open on control_path");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Enable controllers for childer subgroups
@@ -134,7 +134,7 @@ int init_parent_cgroup(){
     write(fd, controllers_str, strlen(controllers_str));
     close(fd);
 
-    return 0;
+    return SUCCESS_CODE;
 }
 
 int unthrottle_process(int pid){
@@ -158,19 +158,50 @@ int unthrottle_process(int pid){
         rmdir(proc_cgroup_path);
     
     printf("Removed %s successfully!\n", proc_cgroup_path);
-    return 0;
+    return SUCCESS_CODE;
+}
+
+int send_pid_for_filter(int sock_fd, pid_t pid){
+    printf("Sandbox engine PID: %d\n", pid);
+
+    // Convert to network encoding
+    pid = htonl(pid);
+
+    // Send pid to main daemon
+    int err = send(sock_fd, &pid, sizeof(pid), 0);
+    if (err < 0){
+        perror("send_pid_for_filter: send pid");
+        return FAIL_CODE;
+    }
+    
+    // Receive response from main daemon
+    int resp = SUCCESS_CODE;
+    int bytes_recv = recv(sock_fd, &resp, sizeof(resp), 0);
+    resp = ntohl(resp);
+
+    // Recv failed
+    if (bytes_recv < 0)
+        perror("send_pid_for_filter: recv response");
+    
+    // Main daemon failed
+    if (resp != SUCCESS_CODE)
+        fprintf(stderr, "send_pid_for_filter: error code from main daemon: %d\n", resp);
+
+    return resp || bytes_recv;
 }
 
 int main(){
     if (init_parent_cgroup() < 0)
-        return -1;
+        return FAIL_CODE;
 
     int sock_fd = init_server("127.0.0.1", 9302);
     if (sock_fd < 0)
-        return -1;
+        return FAIL_CODE;
 
-    // TO limit output
-    int proc_count = 5;
+    send_pid_for_filter(sock_fd, getpid());
+        
+    // To limit output
+    int proc_count = 30;
 
     size_t layer1_thr = 70;
     while (proc_count--){
@@ -178,7 +209,7 @@ int main(){
         struct trust_score_map_entry entry;
         if (recv(sock_fd, &entry, sizeof(entry), 0) <= 0) {
             perror("Receive main daemon failed");
-            return -1;
+            return FAIL_CODE;
         }
 
         entry = ts_entry_from_net(&entry);
