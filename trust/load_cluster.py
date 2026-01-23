@@ -4,6 +4,13 @@ import sys, joblib, socket, struct
 import os, time
 from collections import deque, defaultdict, Counter
 
+import ctypes
+from ctypes import c_int
+
+# TODO: Somehow link them to the ones from defs.h!
+SUCCESS_CODE = 0
+FAIL_CODE = 1
+
 # Structure: 
 # i = int (pid)
 # 16s = 16 chars (cmd)
@@ -24,15 +31,15 @@ class Event:
       return self
       
 def handle_send_pid(conn):
-   global RECV_BYTE_COUNT
    print(f"Sending pid: {os.getpid()}")
    conn.send(struct.pack("!i", os.getpid()))
 
-   resp = conn.recv(RECV_BYTE_COUNT).decode("ascii")
-   if resp == "GOT_PID":
+
+   resp = struct.unpack("!i", conn.recv(ctypes.sizeof(c_int())))[0]
+   if resp == SUCCESS_CODE:
       print("Pid ignored successfully!")
    else:
-      raise RuntimeError(f"Could not ignore pid: {resp}")
+      raise RuntimeError(f"Could not ignore pid, err code: {resp}")
 
 PROCESS_TRAITS=469
 MODEL_PATH = "models/clustering/model"
@@ -42,7 +49,7 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9301
 
 RECV_BYTE_COUNT = 4096
-WINDOW_SIZE = 10 #Hold information going back 60 seconds 
+WINDOW_SIZE = 2 #Hold information going back 60 seconds 
 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 sock.bind((SOCK_HOST, SOCK_PORT))
 
@@ -60,6 +67,7 @@ process_tallies = defaultdict(Counter) # a Python frequency vector that's actual
 initial_time = time.time()
 with conn: 
   while True:
+   # TODO: THIS SHOULD PROBABLY BE THE SIZE OF THE STRUCT!
    data = conn.recv(RECV_BYTE_COUNT)
    if data:
       # Unpack and clean

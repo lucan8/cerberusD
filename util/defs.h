@@ -3,6 +3,10 @@
 #include "syscalls_number.h"
 #include <stdint.h>
 
+//TODO: These should somehow be easily accessible to python as well!
+int SUCCESS_CODE = 0;
+int FAIL_CODE = -1;
+
 typedef int pid_t;
 
 typedef struct event_t {
