@@ -4,6 +4,13 @@ import sys, joblib, socket, struct
 import os, time
 from collections import deque, defaultdict, Counter
 
+import ctypes
+from ctypes import c_int
+
+# TODO: Somehow link them to the ones from defs.h!
+SUCCESS_CODE = 0
+FAIL_CODE = 1
+
 # Structure: 
 # i = int (pid)
 # 16s = 16 chars (cmd)
@@ -24,15 +31,15 @@ class Event:
       return self
       
 def handle_send_pid(conn):
-   global RECV_BYTE_COUNT
    print(f"Sending pid: {os.getpid()}")
    conn.send(struct.pack("!i", os.getpid()))
 
-   resp = conn.recv(RECV_BYTE_COUNT).decode("ascii")
-   if resp == "GOT_PID":
+
+   resp = struct.unpack("!i", conn.recv(ctypes.sizeof(c_int())))[0]
+   if resp == SUCCESS_CODE:
       print("Pid ignored successfully!")
    else:
-      raise RuntimeError(f"Could not ignore pid: {resp}")
+      raise RuntimeError(f"Could not ignore pid, err code: {resp}")
 
 PROCESS_TRAITS=469
 MODEL_PATH = "models/clustering/model"

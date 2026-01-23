@@ -56,16 +56,16 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
     // Send the data to the trust engine
     if (send(e_ctx->trust_engine_sock_fd, e, sizeof(struct event_t), 0) < 0) {
         perror("Send to trust failed");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Receive category from trust engine
-    int category = -1;
+    int category = FAIL_CODE;
     int bytes_recv = recv(e_ctx->trust_engine_sock_fd, &category, sizeof(category), 0);
 
     // Nothing to receive, early return
     if (bytes_recv <= 0 || category < 0)
-        return 0;
+        return SUCCESS_CODE;
 
     // Update bpf map
     category = ntohl(category);
@@ -76,9 +76,9 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
     entry = ts_entry_to_net(&entry);
     if (send(e_ctx->sandbox_sock_fd, &entry, sizeof(entry), 0) < 0) {
         perror("Send to sandbox failed");
-        return -1;
+        return FAIL_CODE;
     }
-    return 0;
+    return SUCCESS_CODE;
 }
 
 int filter_trust_engine_pid(struct main_bpf *skel, int trust_engine_sock_fd){
@@ -89,29 +89,23 @@ int filter_trust_engine_pid(struct main_bpf *skel, int trust_engine_sock_fd){
     int err = recv(trust_engine_sock_fd, &pid, sizeof(pid), 0);
     if (err < 0){
         perror("recv trust engine pid");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Convert to host byte encoding
     pid = ntohl(pid);
     printf("Received trust engine pid: %d\n", pid);
 
-    char* resp = "GOT_PID";
-    int ret = 0;
-
     // Filter pid
-    if (filter_pid(skel, pid)){
-        resp = "FILTER_PID_FAILED";
-        ret = -1;
-    }
-
-    // Send response(even if filter is unsuccessfull)
-    if (send(trust_engine_sock_fd, resp, strlen(resp), 0) < 0) {
+    int resp = htonl(filter_pid(skel, pid));
+    
+    // Send the error code back to trust
+    if (send(trust_engine_sock_fd, &resp, sizeof(resp), 0) < 0) {
         perror("send trust engine response");
-        ret = -1;
+        resp = FAIL_CODE;
     }
 
-    return ret;
+    return resp;
 }
 
 
@@ -123,7 +117,7 @@ int main() {
     my_env.sandbox_sock_fd = init_socket("127.0.0.1", 9302);
 
     if (my_env.trust_engine_sock_fd < 0 || my_env.sandbox_sock_fd < 0) 
-        return 1;
+        return FAIL_CODE;
     
     // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
@@ -139,7 +133,7 @@ int main() {
     int err = bpf_map__pin(skel->maps.trust_scores, pin_path);
     if (err) {
         perror("bpf_map__pin on trust scores");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Filter daemon(this proc) pid and attach skel
@@ -165,5 +159,5 @@ int main() {
     }
     
     close(my_env.trust_engine_sock_fd);
-    return 0;
+    return SUCCESS_CODE;
 }
