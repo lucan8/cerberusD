@@ -18,13 +18,13 @@ SOCK_PORT = 9301
 RECV_BYTE_COUNT = 4096
 
 LOG_PATH = 'logs/anomaly_scores.txt'
-ANOMALY_THRESHOLD = 2.5
+ANOMALY_THRESHOLD = 3
 LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
 EMA_THRESHOLD = 2.5
-ESCALATION_COUNT = 1
+IF_THRESHOLD = 0.7 # technically takes values between 0-1, for scikit learns implementation its different TODO
+ESCALATION_COUNT = 3
 ESCALATION_WINDOW = 60 # seconds
-COOLDOWN = 60 # seconds
 
 # EMA escalation tracking
 ema_violations = defaultdict(deque)   # pid -> timestamps
@@ -42,7 +42,7 @@ iforest = IsolationForest(
 if_fit_buffer = []
 IF_BATCH = 64
 
-logger = Logger(LOG_PATH, ANOMALY_THRESHOLD, LOG_AVG_SCORE_INTERVAL)
+logger = Logger(LOG_PATH, ANOMALY_THRESHOLD, EMA_THRESHOLD, IF_THRESHOLD, LOG_AVG_SCORE_INTERVAL)
 
 # EVENT STRUCT
 class Event:
@@ -138,7 +138,7 @@ with conn:
             cluster_ema[cluster_id] = x
             cluster_dev[cluster_id] = np.ones(PROCESS_TRAITS)
             cluster_initialized[cluster_id] = True
-            anomaly_score = 0.0
+            EMA_score = 0.0
         else:
             ema = cluster_ema[cluster_id]
             dev = cluster_dev[cluster_id]
@@ -152,35 +152,46 @@ with conn:
 
             active = x > 0
             if np.any(active):
-                anomaly_score = float(
+                EMA_score = float(
                     np.mean(np.abs(delta[active]) / (dev_new[active] + EPS))
                 )
             else:
-                anomaly_score = 0.0
+                EMA_score = 0.0
+
+        # Log EMA score
+        logger.log_score(
+            'EMA',
+            event.pid,
+            event.cmd,
+            cluster_id,
+            EMA_score
+        )
 
         # Upate suspicion level of process
         while ema_violations[event.pid] and now - ema_violations[event.pid][0] > ESCALATION_WINDOW:
             ema_violations[event.pid].popleft()
 
-        if anomaly_score >= EMA_THRESHOLD:
+        if EMA_score >= EMA_THRESHOLD:
             ema_violations[event.pid].append(now)
             
             if len(ema_violations[event.pid]) >= ESCALATION_COUNT:
                 mid_suspicion_processes.add(event.pid)
+
+                logger.log_debug(now=now, msg=f'Marked process pid - {event.pid} name - {event.cmd}')
         else:
             if event.pid in mid_suspicion_processes:
                 if len(ema_violations[event.pid]) == 0:
-                    mid_suspicion_processes.remove(event.pid)
+                    mid_suspicion_processes.remove(event.pid)                
 
-                    logger.log_debug(now=now, msg=f'Marked process pid - {event.pid} name - {event.cmd}')
+                    logger.log_debug(now=now, msg=f'Unmarked process pid - {event.pid} name - {event.cmd}')
 
         # Run IF if process is sus
-        if event.pid in mid_suspicion_processes:
+        if event.pid in mid_suspicion_processes:            
             if_fit_buffer.append(x)
 
-            logger.log_debug(now=now, msg=f'IF buffer size - {len(if_fit_buffer)}')
+#            logger.log_debug(now=now, msg=f'IF buffer size - {len(if_fit_buffer)}')
 
-            if len(if_fit_buffer) >= IF_BATCH:
+            if len(if_fit_buffer) >= IF_BATCH:                
                 iforest.fit(np.array(if_fit_buffer))
                 if_fit_buffer.clear()
 
@@ -199,16 +210,15 @@ with conn:
             )
         else:
             if_score = 0.0
-        
-        # Log EMA score
-        logger.log_score(
-            'EMA',
+
+        # Send anomaly score
+        final_score = EMA_score + if_score
+
+        # Log anomaly
+        logger.log_anomaly(
             event.pid,
             event.cmd,
             cluster_id,
-            anomaly_score
+            final_score
         )
-
-        # Send anomaly score
-        final_score = max(anomaly_score, if_score)
         conn.send(struct.pack("!f", final_score))
