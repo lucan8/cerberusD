@@ -13,22 +13,28 @@ FAIL_CODE = 1
 
 # Structure: 
 # i = int (pid)
-# 16s = 16 chars (cmd)
-# i = int (syscall_id)
-class Event:
-   def __init__(self, pid: int = 0, cmd: str = "", syscall_id: int = 0):
+# 4Q =  4 unsigned long long
+# DEFINITION SHOULD MATCH THE ONE IN util/defs.h
+class ProcInfo:
+   def __init__(self, pid: int = 0, cpu: int = 0, mem: int = 0, io_read: int = 0, io_write: int = 0):
+      self.cpu = cpu
+      self.mem = mem
+      self.io_read = io_read
+      self.io_write = io_write
       self.pid = pid
-      self.cmd = cmd
-      self.syscall_id = syscall_id
    
+   # TODO: Make this convert from network byte encoding to host
    def from_bytes(self, data: bytes):
-      fmt = "=i16si"
+      fmt = "=5Q"
 
-      # Unpack and clean
-      self.pid, self.cmd, self.syscall_id = struct.unpack(fmt, data)
-      self.cmd = self.cmd.decode('ascii').strip('\x00')
+      print(len(data))
+      # Unpack
+      self.cpu, self.mem, self.io_read, self.io_write, self.pid = struct.unpack(fmt, data)
       
       return self
+   
+   def __str__(self):
+      return f"PID: {self.pid}, CPU: {self.cpu}, MEM: {self.mem}, IO_READ: {self.io_read}, IO_WRITE: {self.io_write}"
       
 def handle_send_pid(conn):
    print(f"Sending pid: {os.getpid()}")
@@ -71,8 +77,9 @@ with conn:
    data = conn.recv(RECV_BYTE_COUNT)
    if data:
       # Unpack and clean
-      event = Event().from_bytes(data)
-      print(f"Received: PID={event.pid}, CMD={event.cmd}, Syscall={event.syscall_id}")
+      event = ProcInfo().from_bytes(data)
+      print("Received new event: ", event, sep="\n")
+
       # send it to the queues
       now = time.time()
       process_windows[event.pid].append((now, event.syscall_id))

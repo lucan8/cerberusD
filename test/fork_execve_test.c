@@ -3,7 +3,7 @@
 #include <stdio.h>
 int main(){
     char* argv[2] = {"dummy.0", NULL};
-    for (int i = 0; i < 2; ++i){
+    for (int i = 0; i < 5; ++i){
         if (fork() == 0){
             int err = execve("dummy.o", argv, NULL);
             printf("EROR: %d", err);
@@ -12,5 +12,4 @@ int main(){
     }
 
     printf("Pid: %d\n", getpid());
-    while (1);
 }

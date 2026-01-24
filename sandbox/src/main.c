@@ -7,8 +7,6 @@
 #include "../../util/util.h"
 #include <sys/stat.h>
 
-#define PARENT_CGROUP_PATH "/sys/fs/cgroup/sandbox_jail"
-#define ROOT_CGROUP_PATH "/sys/fs/cgroup/cgroup.procs"
 
 //BOTH THROTTLE AND UNTHROTTLE ARE BASED ON THE IDEEA OF KEEPING EACH PROCESS IN A SEPARATE CGROUP
 //A WAY BETTER IDEEA IS TO GROUP THEM BY PROCESS GROUP ID
@@ -64,77 +62,95 @@ int write_limits(const struct cgroup_limits* limits, char proc_cgroup[]){
     return SUCCESS_CODE;
 }
 
-int throttle_process(int pid) {
-    // printf("Jail location: %s\n", PARENT_CGROUP_PATH);
-
+// proc_group_path will be filled with the actual path of the cgroup
+// the directory will also be created (if it does not exist)
+int create_proc_cgroup(pid_t pid, char* proc_group_path){
     // Create a new dir for this process
     char proc_cgroup[256];
     sprintf(proc_cgroup, "%s/%d", PARENT_CGROUP_PATH, pid);
+    sprintf(proc_group_path, "%s/cgroup.procs", proc_cgroup);
 
     int err = mkdir(proc_cgroup, 0755);
     if (err < 0){
-        if (errno == EEXIST){ // No error return if the process is already in a cgroup 
-            printf("Process %d is already in a cgroup!\n", pid);
-            return SUCCESS_CODE;
-        }
-        else{ // Actual error
-            perror("throttle_process: mkdir on proc_cgroup");
+        if (errno != EEXIST){
+            perror("create_proc_cgroup: mkdir on proc_cgroup");
             return FAIL_CODE;
         }
+        else{
+            printf("create_proc_cgroup: process %d already in cgroup", pid);
+            return SUCCESS_CODE;
+        }
     }
-
     printf("Created %s successfully!\n", proc_cgroup);
 
-    // Open cgroups.procs
-    char procs_path[512];
-    sprintf(procs_path, "%s/cgroup.procs", proc_cgroup);
-    int fd = open(procs_path, O_WRONLY);
+    int fd = open(proc_group_path, O_WRONLY);
     if (fd < 0){
-        perror("throttle_process: open cgroup.procs");
+        perror("create_proc_cgroup: open cgroup.procs");
         return FAIL_CODE;
     }
-
+     
+    printf("Opened %s successfully!\n", proc_group_path);
+    
     // Write the pid to cgroups.procs
-    err = dprintf(fd, "%d", pid);
+    dprintf(fd, "%d", pid);
     close(fd);
-    if (err < 0){
-        perror("throttle_process: writing pid to cgroup.procs");
-        return FAIL_CODE;
-    }
-
-    printf("Opened %s successfully!\n", procs_path);
-
-    // Set and write default limits to proc_group
-    struct cgroup_limits limits = {.max_cpu_usage=5000, .max_mem_usage=50, .max_pid_count=10};
-    err = write_limits(&limits, proc_cgroup);
-
-    return err;
+    
+    return SUCCESS_CODE;
 }
 
+int enable_controllers(char* cgroup_path){
+    const char controllers_str[] = "+cpu +io +memory +pids";
+
+    char control_path[512];
+    snprintf(control_path, sizeof(control_path), "%s/cgroup.subtree_control", cgroup_path);
+
+    // Open control file
+    int fd = open(control_path, O_WRONLY);
+    if (fd < 0) {
+        perror("ERROR: enable_controllers: open on control_path");
+        return FAIL_CODE;
+    }
+
+    // Write to control file
+    if (write(fd, controllers_str, strlen(controllers_str)) < 0){
+        perror("enable_controllers: write");
+        return FAIL_CODE;
+    }
+
+    close(fd);
+    return SUCCESS_CODE;
+}
+
+//TODO: ERROR CHECKING
 int init_parent_cgroup(){
+    enable_controllers(ROOT_CGROUP_PATH);
+
     // Create root cgroup
     if (mkdir(PARENT_CGROUP_PATH, 0755) < 0 && errno != EEXIST){
         perror("ERROR: mkdir on PARENT_CGROUP_PATH");
         return FAIL_CODE;
     }
 
-    // Open subtree control
-    char control_path[512];
-    snprintf(control_path, sizeof(control_path), "%s/cgroup.subtree_control", PARENT_CGROUP_PATH);
-    
-    int fd = open(control_path, O_WRONLY);
-    if (fd < 0) {
-        perror("ERROR: init_parent_cgroup: open on control_path");
-        return FAIL_CODE;
-    }
-
-    // Enable controllers for childer subgroups
-    // TODO: Somehow link this to struct cgroup_limits
-    char controllers_str[] = "+cpu +memory +pids";
-    write(fd, controllers_str, strlen(controllers_str));
-    close(fd);
+    enable_controllers(PARENT_CGROUP_PATH);
 
     return SUCCESS_CODE;
+}
+
+
+int throttle_process(pid_t pid) {
+    // printf("Jail location: %s\n", PARENT_CGROUP_PATH);
+
+    // Create cgroup
+    char proc_cgroup_path[512];
+    int err = create_proc_cgroup(pid, proc_cgroup_path);
+    if (err != SUCCESS_CODE)
+        return err;
+
+    // Set and write default limits to proc_group
+    struct cgroup_limits limits = {.max_cpu_usage=5000, .max_mem_usage=50, .max_pid_count=10};
+    err = write_limits(&limits, proc_cgroup_path);
+
+    return err;
 }
 
 int unthrottle_process(int pid){
@@ -160,6 +176,7 @@ int unthrottle_process(int pid){
     printf("Removed %s successfully!\n", proc_cgroup_path);
     return SUCCESS_CODE;
 }
+
 
 int send_pid_for_filter(int sock_fd, pid_t pid){
     printf("Sandbox engine PID: %d\n", pid);
@@ -193,7 +210,7 @@ int send_pid_for_filter(int sock_fd, pid_t pid){
 int main(){
     if (init_parent_cgroup() < 0)
         return FAIL_CODE;
-
+        
     int sock_fd = init_server("127.0.0.1", 9302);
     if (sock_fd < 0)
         return FAIL_CODE;
