@@ -130,7 +130,7 @@ uint32_t get_value_from_file(const char *path, const char *key) {
     return val;
 }
 
-
+// TODO: THIS SET OF FUNCTIONS WOULD BENEFIT FROM SOME KIND OF MACRO
 struct trust_score_map_entry ts_entry_from_net(const struct trust_score_map_entry* net_entry){
     struct trust_score_map_entry res = {.pid = ntohl(net_entry->pid), .score = ntohs(net_entry->score)};
     return res;
@@ -144,10 +144,14 @@ struct trust_score_map_entry ts_entry_to_net(const struct trust_score_map_entry*
 
 struct proc_info_t proc_info_to_net(const struct proc_info_t* h_proc_usage){
     struct proc_info_t res = {.pid = ntohll(h_proc_usage->pid), .cpu = ntohll(h_proc_usage->cpu), .mem = ntohll(h_proc_usage->mem),
-                              .io_read = ntohll(h_proc_usage->io_read), .io_write = ntohll(h_proc_usage->io_write)};
+                              .io_read = ntohll(h_proc_usage->io_read), .io_write = ntohll(h_proc_usage->io_write),
+                              .openat_count = ntohll(h_proc_usage->openat_count), .unlink_count = ntohll(h_proc_usage->unlink_count),
+                              .renameat_count= ntohll(h_proc_usage->renameat_count), .senstive_file_acc_count = ntohll(h_proc_usage->senstive_file_acc_count)};
     return res;
 }
 
+// Only makes the difference between the cummulative fields
+// Not used at the moment
 struct proc_info_t metrics_diff(const struct proc_info_t* p1_met, const struct proc_info_t* p2_met){
     struct proc_info_t res = {.cpu = p1_met->cpu - p2_met->cpu, .mem = p1_met->mem - p2_met->mem, 
                                     .io_read = p1_met->io_read - p2_met->io_read, .io_write = p1_met->io_write - p2_met->io_write};
@@ -156,5 +160,6 @@ struct proc_info_t metrics_diff(const struct proc_info_t* p1_met, const struct p
 }
 
 void print_proc_met(const struct proc_info_t* p_met){
-    printf("PID: %lu, CPU: %lu, MEM: %lu, IO_READ: %lu, IO_WRITE: %lu\n", p_met->pid, p_met->cpu, p_met->mem, p_met->io_read, p_met->io_write);
+    printf("PID: %lu, CPU: %lu, MEM: %lu, IO_READ: %lu, IO_WRITE: %lu, OPENAT_COUNT: %lu, UNLINKAT_ COUNT: %lu, RENAMEAT_COUNT: %lu, SENS_COUNT: %lu\n",
+          p_met->pid, p_met->cpu, p_met->mem, p_met->io_read, p_met->io_write, p_met->openat_count, p_met->unlink_count, p_met->renameat_count, p_met->senstive_file_acc_count);
 }

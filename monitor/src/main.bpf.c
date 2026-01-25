@@ -6,7 +6,6 @@
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 #include "../../util/defs.h"
-
 //these exist because my machine is dumb and does not automatically know this
 #ifndef BPF_MAP_TYPE_RINGBUF
 #define BPF_MAP_TYPE_RINGBUF 27
@@ -43,43 +42,94 @@ struct {
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 
-// This matches the format found in:
-// /sys/kernel/debug/tracing/events/raw_syscalls/sys_enter/format
-struct syscalls_ctx {
-    unsigned short common_type;
-    unsigned char common_flags;
-    unsigned char common_preempt_count;
-    int common_pid;
-
-    long id;
-    unsigned long args[6];
+struct trace_entry {
+    unsigned short type;
+    unsigned char  flags;
+    unsigned char  preempt_count;
+    int            pid;
 };
 
-SEC("tp/raw_syscalls/sys_enter")
-int handle_all_syscalls(struct syscalls_ctx* ctx) {
+struct trace_event_raw_sys_enter_openat {
+    struct trace_entry ent;
+    int __unused; // This accounts for the padding/alignment in the format file
+    long int dfd;
+    const char * filename;
+    long int flags;
+    long int mode;
+};
+
+struct trace_event_raw_sys_enter_unlinkat {
+    struct trace_entry ent;
+    long int id;           // Syscall ID (usually hidden/unused in specific TPs)
+    long int dfd;          // Directory File Descriptor
+    const char * pathname; // Pointer to the filename string in userspace
+    long int flag;         // Flags (e.g., AT_REMOVEDIR)
+};
+
+struct trace_event_raw_sys_enter_renameat2 {
+    struct trace_entry ent;
+    long int id;
+    long int olddfd;      // Source directory FD
+    const char * oldname; // Source path pointer
+    long int newdfd;      // Destination directory FD
+    const char * newname; // Destination path pointer
+    unsigned int flags;   // Rename flags (e.g., RENAME_EXCHANGE)
+};
+
+SEC("tp/syscalls/sys_enter_openat")
+int handle_openat_enter(struct trace_event_raw_sys_enter_openat *ctx) {
+    pid_t pid = bpf_get_current_pid_tgid() >> 32;
+    
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
+        return 0;
+
+    struct event_info_file_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) 
+        return 0;
+
+    e->pid = pid;
+    e->id = SYSCALL_OPENAT;
+    bpf_probe_read_user_str(&e->path, sizeof(e->path), ctx->filename);
+    
+    bpf_ringbuf_submit(e, 0);
+    return 0;
+}
+
+SEC("tp/syscalls/sys_enter_unlinkat")
+int handle_unlinkat_enter(struct trace_event_raw_sys_enter_unlinkat *ctx) {
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
 
-    // Check if this PID is in our "ignore" map
-    if (bpf_map_lookup_elem(&ignored_pids, &pid)){
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
-    }
+
+    struct event_info_file_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) 
+        return 0;
+
+    e->pid = pid;
+    e->id = SYSCALL_UNLINKAT;
+    bpf_probe_read_user_str(&e->path, sizeof(e->path), ctx->pathname);
     
-    // Just reduce output when developing
-    if (pid_filter && pid != pid_filter) 
+    bpf_ringbuf_submit(e, 0);
+    return 0;
+}
+
+SEC("tp/syscalls/sys_enter_renameat2")
+int handle_renameat2_enter(struct trace_event_raw_sys_enter_renameat2 *ctx) {
+    pid_t pid = bpf_get_current_pid_tgid() >> 32;
+
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
 
-    // Set-up event in the ringbuffer
-    struct event_t* e;
-    e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
-    if (!e) {
+    struct event_info_rename_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) 
         return 0;
-    }
 
-    // Fill event with data
-    e->pid = bpf_get_current_pid_tgid() >> 32;
-    bpf_get_current_comm(&e->cmd, sizeof(e->cmd));
-    e->syscall_id = ctx->id;
-
+    e->pid = pid;
+    e->id = SYSCALL_RENAMEAT2;
+    bpf_probe_read_user_str(&e->old_path, sizeof(e->old_path), ctx->oldname);
+    bpf_probe_read_user_str(&e->new_path, sizeof(e->new_path), ctx->newname);
+    
     bpf_ringbuf_submit(e, 0);
     return 0;
 }

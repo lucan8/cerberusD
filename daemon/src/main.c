@@ -2,23 +2,108 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <unistd.h>
 #include "main.skel.h"
 #include "../../util/util.h"
 #include <bpf/bpf.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <ctype.h>
+#include "uthash.h"
+#include <sys/timerfd.h>
+#include <poll.h>
+#include <unistd.h>
+#include <time.h>
 
+//TODO: Add ocasional pid clean-up, this needs to be done for the hashmap and cgroups!
+//TODO: Some code refactoring
 //TODO: More error checking in main!
-//TODO: Recv should perhaps be unblocking
-// This holds the extra arguments that are passed to handle_event
+
+// A "set" holding paths marked as sensitive
+typedef struct sens_path_entry_t {
+    char path[128];
+    UT_hash_handle hh;
+} sens_path_entry_t;
+
+// A struct holding an entry for a map with key - pid, value - proc_info_t
+typedef struct p_info_entry{
+    pid_t pid;                    
+    struct proc_info_t proc_info; 
+    UT_hash_handle hh; 
+} p_info_entry;
+
+// Struct holding mostly stuff that would need to be global variables
+// TODO: Keep only the file descriptors of the map instead of the skel
 struct env {
     int trust_engine_sock_fd;
     int sandbox_sock_fd;
     struct main_bpf* skel;
     int ignore_pids_map_fd;
+    p_info_entry* p_info_map;
+    sens_path_entry_t* sens_path_set;
+    struct pollfd send_timer_fd;
 };
+
+
+int create_ms_timer(int interval_ms) {
+    int tfd = timerfd_create(CLOCK_MONOTONIC, 0);
+    struct itimerspec its;
+
+    // Initial expiration
+    its.it_value.tv_sec = interval_ms / 1000;
+    its.it_value.tv_nsec = (interval_ms % 1000) * 1000000;
+
+    // Interval for repeat
+    its.it_interval.tv_sec = interval_ms / 1000;
+    its.it_interval.tv_nsec = (interval_ms % 1000) * 1000000;
+
+    timerfd_settime(tfd, 0, &its, NULL);
+    return tfd;
+}
+
+// Populates sens_path_set with paths founds in filename
+int load_sensitive_paths(sens_path_entry_t** sens_path_set, const char *filename) {
+    FILE *fp = fopen(filename, "r");
+    if (!fp) {
+        perror("[ERROR]: load_sensitive_paths: Failed to open sensitive list");
+        return FAIL_CODE;
+    }
+
+    char line[128];
+    while (fgets(line, sizeof(line), fp)) {
+        // Remove trailing newline
+        line[strcspn(line, "\n")] = 0;
+        printf("Loaded sensitive file: %s\n", line);
+
+        struct sens_path_entry_t *entry = malloc(sizeof(sens_path_entry_t));
+        strncpy(entry->path, line, sizeof(entry->path) - 1);
+        entry->path[sizeof(entry->path) - 1] = '\0';
+        
+        // Add to HashSet
+        HASH_ADD_STR(*sens_path_set, path, entry);
+    }
+
+    fclose(fp);
+    return SUCCESS_CODE;
+}
+
+// Get the entry with key pid(and create it if needed)
+p_info_entry* get_p_info_entry(p_info_entry** p_info_map, pid_t pid) {
+    struct p_info_entry *entry;
+
+    // Look for pid in map
+    HASH_FIND_INT(*p_info_map, &pid, entry);
+
+    if (entry == NULL) {
+        // printf("[DEBUG]: CREATED NEW ENTRY\n");
+        entry = malloc(sizeof(p_info_entry));
+        entry->pid = pid;
+        memset(&entry->proc_info, 0, sizeof(proc_info_t));
+        HASH_ADD_INT(*p_info_map, pid, entry);
+    }
+
+
+    return entry;
+}
 
 int update_trust_score(const struct main_bpf* skel, pid_t pid, uint16_t score){
       
@@ -80,13 +165,81 @@ int send_trust_score_to_sandbox(const struct env* e, const struct trust_score_ma
     return SUCCESS_CODE;
 }
 
+// Checks if a path is sensitive
+// Improvement: use a trie 
+bool is_sens_path(sens_path_entry_t* sens_path_set, const char* path){
+    sens_path_entry_t *sens_entry, *tmp;
+    HASH_FIND_STR(sens_path_set, path, sens_entry);
+
+    // unsigned int num_items = HASH_COUNT(sens_path_set);
+    // printf("[DEBUG]: Hashset currently contains %u items.\n", num_items);
+
+    // First look into set
+    if (sens_entry){
+        // printf("[DEBUG]: Found senstive path %s\n", sens_entry->path);
+        return true;
+    }
+    
+    // Check if the path starts with a sensitive directory
+    HASH_ITER(hh, sens_path_set, sens_entry, tmp) {
+        size_t len = strlen(sens_entry->path);
+        // printf("[DEBUG]: Checking senstive path %s\n", sens_entry->path);
+        if (strncmp(path, sens_entry->path, len) == 0)
+            return true;
+    }
+
+    return false;
+}
+
+int handle_ev_openat(struct env* env, struct event_info_file_t* data){
+    p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
+
+    entry->proc_info.openat_count++;
+    entry->proc_info.senstive_file_acc_count += is_sens_path(env->sens_path_set, data->path);
+
+    printf("[EVENT]: name: %s, PID: %d, PATH: %s\n", event_t_to_string(data->id), data->pid, data->path);
+
+    return SUCCESS_CODE;
+}
+
+int handle_ev_unlinkat(struct env* env, struct event_info_file_t* data){
+    p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
+    entry->proc_info.unlink_count++;
+    
+    printf("[EVENT]: name: %s, PID: %d, PATH: %s\n", event_t_to_string(data->id), data->pid, data->path);
+
+    return SUCCESS_CODE;
+}
+
+//TODO: We could also track similar renames like going from file.txt to file_enc.txt
+int handle_ev_renameat2(struct env* env, struct event_info_rename_t* data){
+    p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
+    
+    entry->proc_info.renameat_count++;
+    entry->proc_info.senstive_file_acc_count += is_sens_path(env->sens_path_set, data->old_path);
+    
+    printf("[EVENT]: name: %s, PID: %d, OLD_PATH: %s, NEW_PATH: %p\n", event_t_to_string(data->id), data->pid, data->old_path, data->new_path);
+    
+    return SUCCESS_CODE;
+}
+
 int handle_event(void* ctx, void* data, size_t data_sz) {
-    struct env *e_ctx = ctx;
-    struct event_t* e = data;
+    struct env *e_ctx = (struct env*) ctx;
+    event_t *e_type = (event_t*) data;
 
-    printf("[EVENT]: (Name: %s) PID %d call syscall %s\n", 
-        e->cmd, e->pid, syscall_x86_to_string(e->syscall_id));
-
+    switch (*e_type){
+        case SYSCALL_OPENAT:
+            handle_ev_openat(ctx, data);
+            break;
+        case SYSCALL_UNLINKAT:
+            handle_ev_unlinkat(ctx, data);
+            break;
+        case SYSCALL_RENAMEAT2:
+            handle_ev_renameat2(ctx, data);
+            break;
+        default:
+            printf("[WARN]: Unknown syscall %s\n", event_t_to_string(e_type[0]));
+    }
     return SUCCESS_CODE;
 }
 
@@ -190,18 +343,17 @@ bool is_kernel_thread(int pid) {
     return (first_char == EOF);
 }
 
-int run_for_proc(const struct env* e, pid_t pid){
-    // Get process metrics
-    struct proc_info_t proc_usage;
-    set_proc_metrics(pid, &proc_usage);
-    print_proc_met(&proc_usage);
+int run_for_proc(const struct env* e, p_info_entry* p_entry){
+    // Set process metrics
+    set_proc_metrics(p_entry->pid, &p_entry->proc_info);
+    print_proc_met(&p_entry->proc_info);
 
     // Send metrics and get trust score
-    int trust_score = send_metrics_to_trust(e, &proc_usage);
+    int trust_score = send_metrics_to_trust(e, &p_entry->proc_info);
 
     // Send trust score to sandbox daemon
     if (trust_score > 0){
-        struct trust_score_map_entry entry = {.pid = pid, .score=trust_score};
+        struct trust_score_map_entry entry = {.pid = p_entry->pid, .score=trust_score};
         send_trust_score_to_sandbox(e, &entry);
     }
 
@@ -210,42 +362,21 @@ int run_for_proc(const struct env* e, pid_t pid){
 
 // Scans proc for userspace processes, reads their usage info, and talks with trust and sandbox
 int run(const struct env* e) {
-    DIR *dir = opendir("/proc");
-    struct dirent *entry;
 
-    if (!dir) {
-        perror("scan_proc_for_userspace_pids: opendir /proc");
-        return FAIL_CODE;
-    }
-
-    printf("Scanning for active userspace processes...\n");
+    printf("Sending information about all processes...\n");
     printf("%-10s %-20s\n", "PID", "Status");
     printf("-------------------------------\n");
 
-    while ((entry = readdir(dir)) != NULL) {
-        // Skip entries that aren't numeric (like /proc/cpuinfo)
-        if (!isdigit(entry->d_name[0])) continue;
+    p_info_entry *p_entry, *tmp;  
 
-        int pid = atoi(entry->d_name);
-        
-        // Skip in ingore_pids map
-        //TODO: NICER CODE AND ERROR CHECKING
-        int value;
-        int res = bpf_map_lookup_elem(e->ignore_pids_map_fd, &pid, &value);
-        if (res == 0)
-            continue;
-
-        // Skip if it's a kernel thread
-        // TODO: Add kernel processes to ignored pids!
-        if (is_kernel_thread(pid)) continue;
-
+    // For each proc in our map, run
+    HASH_ITER(hh, e->p_info_map, p_entry, tmp) {
         // If we made it here, it's a valid userspace process
-        printf("%-10d (Userspace Target)\n", pid);
+        printf("%-10d (Userspace Target)\n", p_entry->pid);
 
-        run_for_proc(e, pid);
+        run_for_proc(e, p_entry);
     }
 
-    closedir(dir);
     return SUCCESS_CODE;
 }
 
@@ -265,6 +396,16 @@ int main() {
     struct main_bpf* skel = main_bpf__open_and_load();
     my_env.skel = skel;
     my_env.ignore_pids_map_fd = bpf_map__fd(skel->maps.ignored_pids);
+    my_env.p_info_map = NULL;
+    my_env.sens_path_set = NULL;
+    
+    if (load_sensitive_paths(&my_env.sens_path_set, SENS_FILES_PATH)){
+        return -1;
+    }
+    
+    // Set up timer for sending data
+    my_env.send_timer_fd.fd = create_ms_timer(SEND_DATA_PERIOD);
+    my_env.send_timer_fd.events = POLLIN;
 
     // Filter daemon(this proc) pid and attach skel
     filter_pid(my_env.ignore_pids_map_fd, getpid());
@@ -279,19 +420,28 @@ int main() {
     main_bpf__attach(skel);
 
     // Create ring buffer
-    // struct ring_buffer* rb = ring_buffer__new(
-    //     bpf_map__fd(skel->maps.rb),
-    //     handle_event,
-    //     &my_env,  // This becomes 'ctx' in the handler
-    //     NULL
-    // );
+    struct ring_buffer* rb = ring_buffer__new(
+        bpf_map__fd(skel->maps.rb),
+        handle_event,
+        &my_env,  // This becomes 'ctx' in the handler
+        NULL
+    );
 
     while (true){
-        run_for_proc(&my_env, 6097);
-        sleep(SEND_DATA_FREQ);
+        // Poll for events
+        ring_buffer__poll(rb, RB_POLL_PERIOD);
+        
+        // Communicate to the other engines
+        if (my_env.send_timer_fd.fd & POLLIN) {
+            run(&my_env);
+
+            // Clear timer
+            uint64_t expirations;
+            read(my_env.send_timer_fd.fd, &expirations, sizeof(expirations));
+        }
     }
 
     cleanup_socks(&my_env);
-    
+    close(my_env.send_timer_fd.fd);
     return SUCCESS_CODE;
 }

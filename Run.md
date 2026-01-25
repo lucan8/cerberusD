@@ -1,3 +1,9 @@
+# Dependencies
+
+sudo apt install uthash-dev
+TODO: Add the dependencies for bpf!
+
+# Running
 To run the whole project you need to:
 
 1. Start the trust engine with cd trust && python3 load_cluster.py
