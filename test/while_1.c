@@ -5,11 +5,17 @@
 #include <stdlib.h>
 int main(){
     printf("PID: %d\n", getpid());
-    char x[4096];
+    char x[10];
 
+    // Don't make this too large or you are going to waste all your memory and freeze your computer!
+    // Also don't run this forever!
+    int malloc_count = 100;
     while (1){
         x[0] = 1;
-        char* y = malloc(sizeof(char));
+        
+        char* y;
+        if (malloc_count-- > 0)
+            y = malloc(sizeof(char));
 
         int fd1 = open("while_1.o", O_RDONLY);
         if (fd1 < 0){

@@ -25,7 +25,7 @@ class ProcInfo:
    
    # TODO: Make this convert from network byte encoding to host
    def from_bytes(self, data: bytes):
-      fmt = "=5Q"
+      fmt = "!5Q"
 
       print(len(data))
       # Unpack

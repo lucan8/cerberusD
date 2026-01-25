@@ -2,6 +2,15 @@
 
 #include "syscalls_number.h"
 #include <stdint.h>
+#include <endian.h>
+
+#ifndef ntohll
+#define ntohll(x) be64toh(x)
+#endif
+
+#ifndef htonll
+#define htonll(x) htobe64(x)
+#endif
 
 //TODO: These should somehow be easily accessible to python as well!
 int SUCCESS_CODE = 0;
@@ -31,5 +40,5 @@ struct proc_info_t{
     uint64_t mem;
     uint64_t io_read;
     uint64_t io_write;
-    pid_t pid;
+    uint64_t pid; // This should actually be pid_t, but due to memory allignment it becomes a uint64_t
 };

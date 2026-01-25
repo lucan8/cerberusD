@@ -105,12 +105,56 @@ int is_file_empty(char *file_path) {
     return bytes_read == 0;
 }
 
+
+// Returns the value associate with arg key found in file at arg path
+uint32_t get_value_from_file(const char *path, const char *key) {
+    uint64_t val = 0;
+    FILE *f = fopen(path, "r");
+    if (f == NULL){
+        perror("get_value_from_file: fopen");
+        return val;
+    }
+
+    // printf("Path: %s\n", path);
+    char line[256];
+
+    // Read line by line and look for key
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, key, strlen(key)) == 0) {
+            sscanf(line + strlen(key), "%lu", &val);
+            break;
+        }
+    }
+    
+    fclose(f);
+    return val;
+}
+
+
 struct trust_score_map_entry ts_entry_from_net(const struct trust_score_map_entry* net_entry){
     struct trust_score_map_entry res = {.pid = ntohl(net_entry->pid), .score = ntohs(net_entry->score)};
     return res;
 }
 
-struct trust_score_map_entry ts_entry_to_net(const struct trust_score_map_entry* net_entry){
-    struct trust_score_map_entry res = {.pid = htonl(net_entry->pid), .score = htons(net_entry->score)};
+struct trust_score_map_entry ts_entry_to_net(const struct trust_score_map_entry* h_entry){
+    struct trust_score_map_entry res = {.pid = htonl(h_entry->pid), .score = htons(h_entry->score)};
     return res;
+}
+
+
+struct proc_info_t proc_info_to_net(const struct proc_info_t* h_proc_usage){
+    struct proc_info_t res = {.pid = ntohll(h_proc_usage->pid), .cpu = ntohll(h_proc_usage->cpu), .mem = ntohll(h_proc_usage->mem),
+                              .io_read = ntohll(h_proc_usage->io_read), .io_write = ntohll(h_proc_usage->io_write)};
+    return res;
+}
+
+struct proc_info_t metrics_diff(const struct proc_info_t* p1_met, const struct proc_info_t* p2_met){
+    struct proc_info_t res = {.cpu = p1_met->cpu - p2_met->cpu, .mem = p1_met->mem - p2_met->mem, 
+                                    .io_read = p1_met->io_read - p2_met->io_read, .io_write = p1_met->io_write - p2_met->io_write};
+    
+    return res;
+}
+
+void print_proc_met(const struct proc_info_t* p_met){
+    printf("PID: %lu, CPU: %lu, MEM: %lu, IO_READ: %lu, IO_WRITE: %lu\n", p_met->pid, p_met->cpu, p_met->mem, p_met->io_read, p_met->io_write);
 }

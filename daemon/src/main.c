@@ -48,10 +48,10 @@ int filter_pid(int ignore_pids_map_fd, pid_t pid) {
 // Returns the trust score/category
 // Possible bug if the category/trust score is 0 it will be confused with SUCCESS_CODE
 int send_metrics_to_trust(const struct env* e, const struct proc_info_t* proc_usage){
-    // TODO: Convert to network byte encoding before sending
-    printf("%lu\n", sizeof(struct proc_info_t));
+    struct proc_info_t proc_usage_net = proc_info_to_net(proc_usage);
+
     // Send the data to the trust engine
-    if (send(e->trust_engine_sock_fd, proc_usage, sizeof(struct proc_info_t), 0) < 0) {
+    if (send(e->trust_engine_sock_fd, &proc_usage_net, sizeof(struct proc_info_t), 0) < 0) {
         perror("Send to trust failed");
         return FAIL_CODE;
     }
