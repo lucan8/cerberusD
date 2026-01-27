@@ -17,7 +17,7 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9301
 RECV_BYTE_COUNT = 4096
 
-LOG_PATH = 'logs/anomaly_scores.txt'
+LOG_PATH = '../logs/anomaly_scores.txt'
 ANOMALY_THRESHOLD = 3
 LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
