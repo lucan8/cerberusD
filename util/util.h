@@ -10,15 +10,22 @@
 #include <fcntl.h>
 #include "defs.h"
 
-void print_addr(const struct sockaddr_in* address){
+void print_addr_packed(const struct sockaddr_in* address){
     // Convert binary IP to string
     char addr[INET_ADDRSTRLEN];
     inet_ntop(AF_INET, &address->sin_addr, addr, INET_ADDRSTRLEN);
-
+    
     // Convert network-byte-order port to host-byte-order integer
-    int port = ntohs(address->sin_port);
+    int port = address->sin_port;
 
     printf("Addr: (%s, %d)\n", addr, port);
+}
+
+void print_addr_unpacked(uint32_t ip, uint16_t port){
+    struct sockaddr_in addr;
+    addr.sin_addr.s_addr = ip;
+    addr.sin_port = port;
+    print_addr_packed(&addr);
 }
 
 // Returns an incoming connection on (HOST, PORT) address
@@ -60,7 +67,7 @@ int init_server(const char* HOST, int PORT){
     printf("Waiting for connection...\n");
     int new_socket = accept(server_fd, (struct sockaddr *)&address, (socklen_t*)&addrlen);
 
-    print_addr(&address);
+    print_addr_packed(&address);
 
     if (new_socket < 0)
         perror("init_server: accept failed");
@@ -146,7 +153,8 @@ struct proc_info_t proc_info_to_net(const struct proc_info_t* h_proc_usage){
     struct proc_info_t res = {.pid = ntohll(h_proc_usage->pid), .cpu = ntohll(h_proc_usage->cpu), .mem = ntohll(h_proc_usage->mem),
                               .io_read = ntohll(h_proc_usage->io_read), .io_write = ntohll(h_proc_usage->io_write),
                               .openat_count = ntohll(h_proc_usage->openat_count), .unlink_count = ntohll(h_proc_usage->unlink_count),
-                              .renameat_count= ntohll(h_proc_usage->renameat_count), .senstive_file_acc_count = ntohll(h_proc_usage->senstive_file_acc_count)};
+                              .renameat_count= ntohll(h_proc_usage->renameat_count), .senstive_file_acc_count = ntohll(h_proc_usage->senstive_file_acc_count),
+                              .connect_count = ntohll(h_proc_usage->connect_count)};
     return res;
 }
 
@@ -160,6 +168,7 @@ struct proc_info_t metrics_diff(const struct proc_info_t* p1_met, const struct p
 }
 
 void print_proc_met(const struct proc_info_t* p_met){
-    printf("PID: %lu, CPU: %lu, MEM: %lu, IO_READ: %lu, IO_WRITE: %lu, OPENAT_COUNT: %lu, UNLINKAT_ COUNT: %lu, RENAMEAT_COUNT: %lu, SENS_COUNT: %lu\n",
-          p_met->pid, p_met->cpu, p_met->mem, p_met->io_read, p_met->io_write, p_met->openat_count, p_met->unlink_count, p_met->renameat_count, p_met->senstive_file_acc_count);
+    printf("PID: %lu, CPU: %lu, MEM: %lu, IO_READ: %lu, IO_WRITE: %lu, OPENAT_COUNT: %lu, UNLINKAT_ COUNT: %lu, RENAMEAT_COUNT: %lu, SENS_COUNT: %lu, CONNECT_COUNT: %lu\n",
+           p_met->pid, p_met->cpu, p_met->mem, p_met->io_read, p_met->io_write, p_met->openat_count, p_met->unlink_count,
+           p_met->renameat_count, p_met->senstive_file_acc_count, p_met->connect_count);
 }

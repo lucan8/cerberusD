@@ -194,29 +194,34 @@ int send_pid_for_filter(int sock_fd, pid_t pid){
     // Receive response from main daemon
     int resp = SUCCESS_CODE;
     int bytes_recv = recv(sock_fd, &resp, sizeof(resp), 0);
-    resp = ntohl(resp);
 
     // Recv failed
-    if (bytes_recv < 0)
+    if (bytes_recv < 0){
         perror("send_pid_for_filter: recv response");
+        return FAIL_CODE;
+    }
     
+    resp = ntohl(resp);
     // Main daemon failed
     if (resp != SUCCESS_CODE)
         fprintf(stderr, "send_pid_for_filter: error code from main daemon: %d\n", resp);
 
-    return resp || bytes_recv;
+    return resp;
 }
 
 int main(){
     if (init_parent_cgroup() < 0)
         return FAIL_CODE;
         
-    int sock_fd = init_server("127.0.0.1", 9302);
+    int sock_fd = init_server(COMM_ADDR, SANDBOX_PORT);
     if (sock_fd < 0)
         return FAIL_CODE;
 
-    send_pid_for_filter(sock_fd, getpid());
-        
+    if (send_pid_for_filter(sock_fd, getpid()))
+        return -1;
+    
+    printf("Pid ignored successfully!\n");
+    printf("Waiting for messages from main daemon...\n");
     // To limit output
     int proc_count = 30;
 

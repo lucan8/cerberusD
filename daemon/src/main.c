@@ -17,6 +17,7 @@
 //TODO: Add ocasional pid clean-up, this needs to be done for the hashmap and cgroups!
 //TODO: Some code refactoring
 //TODO: More error checking in main!
+//TODO: Ignore kernel processes and other daemons like systemd
 
 // A "set" holding paths marked as sensitive
 typedef struct sens_path_entry_t {
@@ -40,12 +41,16 @@ struct env {
     int ignore_pids_map_fd;
     p_info_entry* p_info_map;
     sens_path_entry_t* sens_path_set;
-    struct pollfd send_timer_fd;
+    struct pollfd timers[2]; // [0] is ringbuffer, [1] is the send timer
 };
 
 
 int create_ms_timer(int interval_ms) {
     int tfd = timerfd_create(CLOCK_MONOTONIC, 0);
+    if (tfd < 0){
+        perror("create_ms_timer: timerfd_create");
+        return FAIL_CODE;
+    }
     struct itimerspec its;
 
     // Initial expiration
@@ -211,7 +216,7 @@ int handle_ev_unlinkat(struct env* env, struct event_info_file_t* data){
     return SUCCESS_CODE;
 }
 
-//TODO: We could also track similar renames like going from file.txt to file_enc.txt
+//TODO: We could also track similar renames like going from file.txt to file_enc.txt, helps with ransomware
 int handle_ev_renameat2(struct env* env, struct event_info_rename_t* data){
     p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
     
@@ -222,6 +227,18 @@ int handle_ev_renameat2(struct env* env, struct event_info_rename_t* data){
     
     return SUCCESS_CODE;
 }
+
+int handle_ev_connect(struct env* env, struct net_event* data){
+    p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
+    
+    entry->proc_info.connect_count++;
+
+    printf("[EVENT]: name: %s, PID: %d, ", event_t_to_string(data->id), data->pid);
+    print_addr_unpacked(data->ip, data->port);
+    
+    return SUCCESS_CODE;
+}
+
 
 int handle_event(void* ctx, void* data, size_t data_sz) {
     struct env *e_ctx = (struct env*) ctx;
@@ -236,6 +253,9 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
             break;
         case SYSCALL_RENAMEAT2:
             handle_ev_renameat2(ctx, data);
+            break;
+        case SYSCALL_CONNECT:
+            handle_ev_connect(ctx, data);
             break;
         default:
             printf("[WARN]: Unknown syscall %s\n", event_t_to_string(e_type[0]));
@@ -385,12 +405,11 @@ int main() {
     struct env my_env;
 
     // Setup sockets for trust engine and sandbox
-    my_env.trust_engine_sock_fd = init_socket("127.0.0.1", 9301);
-    my_env.sandbox_sock_fd = init_socket("127.0.0.1", 9302);
+    my_env.trust_engine_sock_fd = init_socket(COMM_ADDR, TRUST_PORT);
+    my_env.sandbox_sock_fd = init_socket(COMM_ADDR, SANDBOX_PORT);
 
     if (my_env.trust_engine_sock_fd < 0 || my_env.sandbox_sock_fd < 0) 
         return FAIL_CODE;
-
     
     // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
@@ -402,46 +421,55 @@ int main() {
     if (load_sensitive_paths(&my_env.sens_path_set, SENS_FILES_PATH)){
         return -1;
     }
-    
-    // Set up timer for sending data
-    my_env.send_timer_fd.fd = create_ms_timer(SEND_DATA_PERIOD);
-    my_env.send_timer_fd.events = POLLIN;
 
     // Filter daemon(this proc) pid and attach skel
-    filter_pid(my_env.ignore_pids_map_fd, getpid());
+    if (filter_pid(my_env.ignore_pids_map_fd, getpid()))
+        return -1;
 
     // Filter trust engine pid
-    get_and_filter_pid(my_env.ignore_pids_map_fd, my_env.trust_engine_sock_fd);
+    if (get_and_filter_pid(my_env.ignore_pids_map_fd, my_env.trust_engine_sock_fd))
+        return -1;
 
     // Filter sandbox engine pid
-    get_and_filter_pid(my_env.ignore_pids_map_fd, my_env.sandbox_sock_fd);
+    if (get_and_filter_pid(my_env.ignore_pids_map_fd, my_env.sandbox_sock_fd))
+        return -1;
 
     // Attack skel
     main_bpf__attach(skel);
 
+    // Set-up ringbuffer timer
+    my_env.timers[0].fd = bpf_map__fd(skel->maps.rb);
+    my_env.timers[0].events = POLLIN;  
+    
+    // Set up timer for sending data
+    my_env.timers[1].fd = create_ms_timer(SEND_DATA_PERIOD);
+    my_env.timers[1].events = POLLIN;
+
     // Create ring buffer
     struct ring_buffer* rb = ring_buffer__new(
-        bpf_map__fd(skel->maps.rb),
+        my_env.timers[0].fd,
         handle_event,
         &my_env,  // This becomes 'ctx' in the handler
         NULL
     );
+    
+    // Poll for events
+    while (poll(my_env.timers, 2, -1) > 0){
+        // Poll ringbuffer for events
+        if (my_env.timers[0].revents & POLLIN)
+            ring_buffer__consume(rb);
 
-    while (true){
-        // Poll for events
-        ring_buffer__poll(rb, RB_POLL_PERIOD);
-        
         // Communicate to the other engines
-        if (my_env.send_timer_fd.fd & POLLIN) {
+        if (my_env.timers[1].revents & POLLIN) {
             run(&my_env);
 
             // Clear timer
             uint64_t expirations;
-            read(my_env.send_timer_fd.fd, &expirations, sizeof(expirations));
+            read(my_env.timers[1].fd, &expirations, sizeof(expirations));
         }
     }
 
     cleanup_socks(&my_env);
-    close(my_env.send_timer_fd.fd);
+    close(my_env.timers[1].fd);
     return SUCCESS_CODE;
 }

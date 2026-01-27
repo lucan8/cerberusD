@@ -1,11 +1,16 @@
 #define BPF_NO_GLOBAL_DATA
 
+#include <linux/socket.h>
+#include <netinet/in.h>
 #include <stdint.h>
 #include <string.h>
 #include <linux/bpf.h>
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 #include "../../util/defs.h"
+#include <bpf/bpf_endian.h>
+
+
 //these exist because my machine is dumb and does not automatically know this
 #ifndef BPF_MAP_TYPE_RINGBUF
 #define BPF_MAP_TYPE_RINGBUF 27
@@ -131,5 +136,41 @@ int handle_renameat2_enter(struct trace_event_raw_sys_enter_renameat2 *ctx) {
     bpf_probe_read_user_str(&e->new_path, sizeof(e->new_path), ctx->newname);
     
     bpf_ringbuf_submit(e, 0);
+    return 0;
+}
+
+SEC("lsm/socket_connect")
+int BPF_PROG(block_connect, struct socket *sock, struct sockaddr *address, int addrlen){   
+    pid_t pid = bpf_get_current_pid_tgid() >> 32;
+
+    // Ignore our and kernel pids
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
+        return 0;
+
+    // Only care about internet connections
+    if (address->sa_family != AF_INET)
+        return 0;
+
+    // Reserve ringbuffer
+    struct net_event *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) 
+        return 0;
+    
+    // Cast, we only need the acutal address info now
+    struct sockaddr_in* local_addr = (struct sockaddr_in*) address;
+
+    // Fill and Submit
+    e->id = SYSCALL_CONNECT;
+    e->pid = pid;
+
+    // TODO: Might actually be useful to convert the ip to host encoding
+    // Not doing so for the moment as printing gets annoying
+    e->ip = local_addr->sin_addr.s_addr;
+    e->port = bpf_ntohs(local_addr->sin_port);
+    
+    bpf_ringbuf_submit(e, 0);
+
+    // TODO: Restrict access based on trust score
+    
     return 0;
 }
