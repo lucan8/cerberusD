@@ -2,3 +2,4 @@
 .venv/
 trust/models
 *.txt
+!resources/sensitive_files.txt
