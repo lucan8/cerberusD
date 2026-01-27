@@ -1,4 +1,53 @@
-CFLAGS += -g -O2 -Wall
+TARGET_NAME := cerberusd-sandbox
+SRC_DIRS    := ./src
+BUILD_DIR   := ./build
+BIN_DIR     := ./bin
+
+CXX         := clang
+CC          := clang
+
+CFLAGS      := -g -Wall -Wextra -O2
+CXXFLAGS    := -g -Wall -Wextra -O2 -std=c++17
+LDFLAGS     := -L/usr/local/lib
+LDLIBS      :=
+
+SRCS_CPP    := $(shell find $(SRC_DIRS) -name "*.cpp")
+SRCS_C      := $(shell find $(SRC_DIRS) -name "*.c")
+
+OBJS        := $(SRCS_CPP:$(SRC_DIRS)/%.cpp=$(BUILD_DIR)/%.o) \
+               $(SRCS_C:$(SRC_DIRS)/%.c=$(BUILD_DIR)/%.o)
+
+DEPS        := $(OBJS:.o=.d)
+
+TARGET      := $(BIN_DIR)/$(TARGET_NAME)
+
+.PHONY: all clean format
+
+all: $(TARGET)
 
 run:
-	clang $(CFLAGS) src/main.c -o main.o
+	./$(TARGET)
+
+$(TARGET): $(OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(OBJS) -o $@ $(LDFLAGS) $(LDLIBS)
+	@echo "Build successful: $@"
+
+# Compile C++ source
+$(BUILD_DIR)/%.o: $(SRC_DIRS)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+
+# Compile C source
+$(BUILD_DIR)/%.o: $(SRC_DIRS)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+-include $(DEPS)
+
+clean:
+	@rm -rf $(BUILD_DIR) $(BIN_DIR)
+	@echo "Cleaned up build artifacts."
+
+format:
+	find . -iname "*.hpp" -o -iname "*.cpp" -o -iname "*.h" -o -iname "*.c" | xargs clang-format -i
