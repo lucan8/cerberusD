@@ -1,10 +1,29 @@
 #pragma once
 
 #include "syscalls_number.h"
-#include <stdint.h>
 #include <endian.h>
 
 // #define _POSIX_C_SOURCE 199309L // For CLOCK_MONOTONIC
+
+// Fields from the Daemon (/proc or polling)
+#define DAEMON_FIELDS(X) \
+    X(uint64_t, cpu, "%lu") \
+    X(uint64_t, mem, "%lu") \
+    X(uint64_t, io_read, "%lu") \
+    X(uint64_t, io_write, "%lu") \
+    X(uint64_t, openat_count, "%lu") \
+    X(uint64_t, unlink_count, "%lu") \
+    X(uint64_t, renameat_count, "%lu") \
+    X(uint64_t, senstive_file_acc_count, "%lu") \
+    X(uint64_t, connect_count, "%lu") \
+    X(uint64_t, accept_count, "%lu")
+
+// Fields from eBPF
+#define BPF_FIELDS(X) \
+    X(uint32_t, tcp_send_byte_count, "%u") \
+    X(uint32_t, tcp_recv_byte_count, "%u") \
+    X(uint32_t, udp_send_byte_count, "%u") \
+    X(uint32_t, udp_recv_byte_count, "%u")
 
 #ifndef ntohll
 #define ntohll(x) be64toh(x)
@@ -17,7 +36,7 @@
 //TODO: These should somehow be easily accessible to python as well!
 int SUCCESS_CODE = 0;
 int FAIL_CODE = -1;
-int SEND_DATA_PERIOD = 1000; //Millis
+int SEND_DATA_PERIOD = 5000; //Millis
 int RB_POLL_PERIOD = 100; //Millis
 int TRUST_PORT = 9301;
 int SANDBOX_PORT = 9303;
@@ -45,39 +64,37 @@ typedef struct event_info_rename_t {
 } event_info_rename_t;
 
 
-struct net_event {
+typedef struct net_event_t {
     event_t id;
     pid_t pid;
     uint16_t port;
     uint32_t ip;
-};
+} net_event_t;
 
+
+// TODO: This will need renaming
 struct trust_score_map_entry{
     pid_t pid;
     uint16_t score;
 };
 
-// Can be used to hold information such as cpu usage, mem usage
-// But it could be used for limits as well (max_cpu, max_mem etc..., TODO)
-typedef struct proc_info_t{
-    // Actually polled from /proc (in the future using cgroups!)
-    uint64_t cpu;
-    uint64_t mem;
-    uint64_t io_read;
-    uint64_t io_write;
+typedef struct bpf_proc_map_val_t {
+    #define AS_STRUCT(type, name, fmt) type name;
+    BPF_FIELDS(AS_STRUCT)
+    uint16_t score; 
+    #undef AS_STRUCT
+} bpf_proc_map_val_t;
 
-    // These are tracked with ebpf
-    // These should not be uint64_t by any means, by I don't want to bother with byte allignment when sending the struct to trust
-    // TODO: Give them their approiate types
-    uint64_t openat_count;
-    uint64_t unlink_count;
-    uint64_t renameat_count;
-    uint64_t senstive_file_acc_count;
-    
-    // TODO: Perhaps the networking part should have it's own struct and special counters per ip or even per port
-    // Ignoring ips for now
-    uint64_t connect_count;
+typedef struct daemon_proc_map_val_t {
+    #define AS_STRUCT(type, name, fmt) type name;
+    DAEMON_FIELDS(AS_STRUCT)
+    #undef AS_STRUCT
+} daemon_proc_map_val_t;
 
-    // This would be more useful as group id!
+typedef struct proc_info_t {
+    #define AS_STRUCT(type, name, fmt) type name;
+    DAEMON_FIELDS(AS_STRUCT)
+    BPF_FIELDS(AS_STRUCT)
     uint64_t pid;
+    #undef AS_STRUCT
 } proc_info_t;

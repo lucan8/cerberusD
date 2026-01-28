@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <time.h>
 
+//TODO: STOP DOING CUMMULATIVE FETCHING
 //TODO: Add ocasional pid clean-up, this needs to be done for the hashmap and cgroups!
 //TODO: Some code refactoring
 //TODO: More error checking in main!
@@ -25,10 +26,11 @@ typedef struct sens_path_entry_t {
     UT_hash_handle hh;
 } sens_path_entry_t;
 
-// A struct holding an entry for a map with key - pid, value - proc_info_t
+// A struct holding an entry for a map with key - pid, value - daemon_proc_map_val_t
+// TODO: Change name to represent that it's a daemon thing
 typedef struct p_info_entry{
     pid_t pid;                    
-    struct proc_info_t proc_info; 
+    struct daemon_proc_map_val_t proc_info; 
     UT_hash_handle hh; 
 } p_info_entry;
 
@@ -37,9 +39,12 @@ typedef struct p_info_entry{
 struct env {
     int trust_engine_sock_fd;
     int sandbox_sock_fd;
+
     struct main_bpf* skel;
     int ignore_pids_map_fd;
-    p_info_entry* p_info_map;
+    int proc_info_map_fd; // Map from ebpf
+
+    p_info_entry* p_info_map; // Userspace only map
     sens_path_entry_t* sens_path_set;
     struct pollfd timers[2]; // [0] is ringbuffer, [1] is the send timer
 };
@@ -113,7 +118,7 @@ p_info_entry* get_p_info_entry(p_info_entry** p_info_map, pid_t pid) {
 int update_trust_score(const struct main_bpf* skel, pid_t pid, uint16_t score){
       
     // Update map with the process id
-    int map_fd = bpf_map__fd(skel->maps.trust_scores);
+    int map_fd = bpf_map__fd(skel->maps.proc_info);
     int err = bpf_map_update_elem(map_fd, &pid, &score, BPF_ANY);
     if (err)
         perror("Failed to update trust score map");
@@ -228,13 +233,24 @@ int handle_ev_renameat2(struct env* env, struct event_info_rename_t* data){
     return SUCCESS_CODE;
 }
 
-int handle_ev_connect(struct env* env, struct net_event* data){
+int handle_ev_connect(struct env* env, struct net_event_t* data){
     p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
     
     entry->proc_info.connect_count++;
 
     printf("[EVENT]: name: %s, PID: %d, ", event_t_to_string(data->id), data->pid);
     print_addr_unpacked(data->ip, data->port);
+    
+    return SUCCESS_CODE;
+}
+
+int handle_ev_accept(struct env* env, struct net_event_t* data){
+    p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
+    
+    entry->proc_info.accept_count++;
+
+    printf("[EVENT]: name: %s, PID: %d\n", event_t_to_string(data->id), data->pid);
+    // print_addr_unpacked(data->ip, data->port);
     
     return SUCCESS_CODE;
 }
@@ -256,6 +272,9 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
             break;
         case SYSCALL_CONNECT:
             handle_ev_connect(ctx, data);
+            break;
+        case SYSCALL_ACCEPT:
+            handle_ev_accept(ctx, data);
             break;
         default:
             printf("[WARN]: Unknown syscall %s\n", event_t_to_string(e_type[0]));
@@ -310,10 +329,8 @@ uint64_t get_io_value(int pid, const char *field) {
     return value;
 }
 
-int set_proc_metrics(int pid, struct proc_info_t *metrics) {
+int set_daemon_proc_metrics(pid_t pid, struct daemon_proc_map_val_t *metrics) {
     char path[256];
-    
-    metrics->pid = pid;
 
     // Get memory (RSS) from /proc/[pid]/status
     //TODO: There might be a diff file that contains the same info with faster access time!
@@ -343,6 +360,7 @@ int set_proc_metrics(int pid, struct proc_info_t *metrics) {
     return SUCCESS_CODE;
 }
 
+
 int cleanup_socks(struct env* e){
     close(e->trust_engine_sock_fd);
     close(e->sandbox_sock_fd);
@@ -363,17 +381,26 @@ bool is_kernel_thread(int pid) {
     return (first_char == EOF);
 }
 
-int run_for_proc(const struct env* e, p_info_entry* p_entry){
-    // Set process metrics
-    set_proc_metrics(p_entry->pid, &p_entry->proc_info);
-    print_proc_met(&p_entry->proc_info);
+int run_for_proc(const struct env* e, p_info_entry* daemon_map_entry){
+    // Set process metrics from daemon, this updates the map as well
+    set_daemon_proc_metrics(daemon_map_entry->pid, &daemon_map_entry->proc_info);
+
+    // Set process metrics from bpf
+    bpf_proc_map_val_t bpf_proc_info = {};
+    bpf_map_lookup_elem(e->proc_info_map_fd, &daemon_map_entry->pid, &bpf_proc_info);
+    
+    // Merge them together
+    proc_info_t proc_info;
+    proc_info.pid = daemon_map_entry->pid;
+    merge_daemon_and_bpf_metrics(&daemon_map_entry->proc_info, &bpf_proc_info, &proc_info);
+    print_proc_met(&proc_info);
 
     // Send metrics and get trust score
-    int trust_score = send_metrics_to_trust(e, &p_entry->proc_info);
+    int trust_score = send_metrics_to_trust(e, &proc_info);
 
     // Send trust score to sandbox daemon
     if (trust_score > 0){
-        struct trust_score_map_entry entry = {.pid = p_entry->pid, .score=trust_score};
+        struct trust_score_map_entry entry = {.pid = daemon_map_entry->pid, .score=trust_score};
         send_trust_score_to_sandbox(e, &entry);
     }
 
@@ -381,7 +408,7 @@ int run_for_proc(const struct env* e, p_info_entry* p_entry){
 }
 
 // Scans proc for userspace processes, reads their usage info, and talks with trust and sandbox
-int run(const struct env* e) {
+int run(struct env* e) {
 
     printf("Sending information about all processes...\n");
     printf("%-10s %-20s\n", "PID", "Status");
@@ -389,12 +416,20 @@ int run(const struct env* e) {
 
     p_info_entry *p_entry, *tmp;  
 
+    // Add all the entries of the bpf map to the user space one
+    pid_t pid, next_pid;
+    while (bpf_map_get_next_key(e->proc_info_map_fd, &pid, &next_pid) == 0) {
+        pid = next_pid;
+        p_entry = get_p_info_entry(&e->p_info_map, pid);
+    }
+
     // For each proc in our map, run
     HASH_ITER(hh, e->p_info_map, p_entry, tmp) {
-        // If we made it here, it's a valid userspace process
         printf("%-10d (Userspace Target)\n", p_entry->pid);
 
         run_for_proc(e, p_entry);
+
+        printf("--------------------------------\n\n");
     }
 
     return SUCCESS_CODE;
@@ -415,24 +450,25 @@ int main() {
     struct main_bpf* skel = main_bpf__open_and_load();
     my_env.skel = skel;
     my_env.ignore_pids_map_fd = bpf_map__fd(skel->maps.ignored_pids);
+    my_env.proc_info_map_fd = bpf_map__fd(skel->maps.proc_info);
     my_env.p_info_map = NULL;
     my_env.sens_path_set = NULL;
     
     if (load_sensitive_paths(&my_env.sens_path_set, SENS_FILES_PATH)){
-        return -1;
+        return FAIL_CODE;
     }
 
     // Filter daemon(this proc) pid and attach skel
     if (filter_pid(my_env.ignore_pids_map_fd, getpid()))
-        return -1;
+        return FAIL_CODE;
 
     // Filter trust engine pid
     if (get_and_filter_pid(my_env.ignore_pids_map_fd, my_env.trust_engine_sock_fd))
-        return -1;
+        return FAIL_CODE;
 
     // Filter sandbox engine pid
     if (get_and_filter_pid(my_env.ignore_pids_map_fd, my_env.sandbox_sock_fd))
-        return -1;
+        return FAIL_CODE;
 
     // Attack skel
     main_bpf__attach(skel);

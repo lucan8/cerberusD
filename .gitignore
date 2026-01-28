@@ -2,4 +2,5 @@
 .venv/
 trust/models
 *.txt
+*vmlinux.h
 !resources/sensitive_files.txt

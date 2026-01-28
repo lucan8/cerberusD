@@ -1,15 +1,14 @@
 #define BPF_NO_GLOBAL_DATA
 
-#include <linux/socket.h>
-#include <netinet/in.h>
-#include <stdint.h>
-#include <string.h>
-#include <linux/bpf.h>
+#include "../vmlinux.h"
 #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
-#include "../../util/defs.h"
+#include <bpf/bpf_core_read.h>
 #include <bpf/bpf_endian.h>
+#include "../../util/defs.h"
 
+// Can't find em? Define em
+#define AF_INET 2
 
 //these exist because my machine is dumb and does not automatically know this
 #ifndef BPF_MAP_TYPE_RINGBUF
@@ -35,24 +34,15 @@ struct {
     __type(value, uint8_t);  // Dummy value
 } ignored_pids SEC(".maps");
 
-// Define a map for trust scores
-// Possible overflow bug: using byte for value in the ideea that trust score is between 0-100
+// Define a map for process information (like network usage/sec and trust score)
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 10240);
-    __type(key, pid_t);   // PID
-    __type(value, uint16_t); // Trust Score (0-100), put 2 bytes just for safety
-    __uint(pinning, LIBBPF_PIN_BY_NAME); // Tells libbpf to support pinning to allow access to the map for outside procs
-} trust_scores SEC(".maps");
+    __type(key, pid_t); 
+    __type(value, bpf_proc_map_val_t);
+} proc_info SEC(".maps");
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
-
-struct trace_entry {
-    unsigned short type;
-    unsigned char  flags;
-    unsigned char  preempt_count;
-    int            pid;
-};
 
 struct trace_event_raw_sys_enter_openat {
     struct trace_entry ent;
@@ -81,6 +71,16 @@ struct trace_event_raw_sys_enter_renameat2 {
     unsigned int flags;   // Rename flags (e.g., RENAME_EXCHANGE)
 };
 
+struct sock_length_args {
+    unsigned short common_type;
+    unsigned char common_flags;
+    unsigned char common_preempt_count;
+    int common_pid;
+
+    void *skaddr;  // The actual socket pointer
+    int ret;       // Number of bytes (the length)
+};
+
 SEC("tp/syscalls/sys_enter_openat")
 int handle_openat_enter(struct trace_event_raw_sys_enter_openat *ctx) {
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
@@ -104,6 +104,7 @@ SEC("tp/syscalls/sys_enter_unlinkat")
 int handle_unlinkat_enter(struct trace_event_raw_sys_enter_unlinkat *ctx) {
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
 
+    struct sock soc;
     if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
 
@@ -139,6 +140,109 @@ int handle_renameat2_enter(struct trace_event_raw_sys_enter_renameat2 *ctx) {
     return 0;
 }
 
+
+// TODO: These functions would benefit from a helper for common operations
+SEC("tp/sock/sock_send_length")
+int handle_send(struct sock_length_args *ctx) {
+    pid_t pid = bpf_get_current_pid_tgid() >> 32;
+    
+    // Check ignored PIDs
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
+        return 0;
+    
+    struct sock *sk = (struct sock *)ctx->skaddr;
+    
+    // Skip IPv6, Unix Sockets, etc.
+    uint16_t family = BPF_CORE_READ(sk, __sk_common.skc_family);
+    if (family != AF_INET)
+        return 0; 
+
+    // Create entry for pid if it does not exist
+    bpf_proc_map_val_t* value = bpf_map_lookup_elem(&proc_info, &pid);
+    if (!value) {
+        bpf_proc_map_val_t initial = {};
+        bpf_map_update_elem(&proc_info, &pid, &initial, BPF_ANY);
+        // Re-lookup because the verifier needs to see a valid pointer
+        value = bpf_map_lookup_elem(&proc_info, &pid);
+    }
+
+    // Verifier is really picky
+    if (!value) 
+        return 0;
+
+    // Increment counters based on the socket type
+    uint16_t type;
+    type = BPF_CORE_READ(sk, sk_type) & 0xf;
+
+    if (type == SOCK_STREAM)
+        __sync_fetch_and_add(&value->tcp_send_byte_count, ctx->ret);
+    else if (type == SOCK_DGRAM)
+        __sync_fetch_and_add(&value->udp_send_byte_count, ctx->ret);
+
+    return 0;
+}
+
+SEC("tp/sock/sock_recv_length")
+int handle_recv(struct sock_length_args *ctx) {
+    pid_t pid = bpf_get_current_pid_tgid() >> 32;
+    
+    // Check ignored PIDs
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
+        return 0;
+    
+    struct sock *sk = (struct sock *)ctx->skaddr;
+    
+    // Skip IPv6, Unix Sockets, etc.
+    uint16_t family = BPF_CORE_READ(sk, __sk_common.skc_family);
+    if (family != AF_INET)
+        return 0; 
+
+    // Create entry for pid if it does not exist
+    bpf_proc_map_val_t* value = bpf_map_lookup_elem(&proc_info, &pid);
+    if (!value) {
+        bpf_proc_map_val_t initial = {};
+        bpf_map_update_elem(&proc_info, &pid, &initial, BPF_ANY);
+        // Re-lookup because the verifier needs to see a valid pointer
+        value = bpf_map_lookup_elem(&proc_info, &pid);
+    }
+
+    // Verifier is really picky
+    if (!value) 
+        return 0;
+
+    // Increment counters based on the socket type
+    uint16_t type;
+    type = BPF_CORE_READ(sk, sk_type) & 0xf;
+    
+    if (type == SOCK_STREAM) // SOCK_STREAM
+        __sync_fetch_and_add(&value->tcp_recv_byte_count, ctx->ret);
+    else if (type == SOCK_DGRAM) // SOCK_DGRAM
+        __sync_fetch_and_add(&value->udp_recv_byte_count, ctx->ret);
+
+    return 0;
+}
+SEC("lsm/socket_accept")
+int BPF_PROG(block_untrusted_accept, struct socket *sock, struct socket *newsock){
+    pid_t pid = bpf_get_current_pid_tgid() >> 32;
+
+    // Ignore our and kernel pids
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
+        return 0;
+
+    // Reserve ringbuffer
+    net_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) 
+        return 0;
+
+    // Fill and submit without port and ip(as this does not have access to them)
+    e->id = SYSCALL_ACCEPT;
+    e->pid = pid;
+    bpf_ringbuf_submit(e, 0);
+
+
+    return 0; // ALLOW the connection
+}
+
 SEC("lsm/socket_connect")
 int BPF_PROG(block_connect, struct socket *sock, struct sockaddr *address, int addrlen){   
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
@@ -152,7 +256,7 @@ int BPF_PROG(block_connect, struct socket *sock, struct sockaddr *address, int a
         return 0;
 
     // Reserve ringbuffer
-    struct net_event *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    net_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
     if (!e) 
         return 0;
     
