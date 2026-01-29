@@ -19,7 +19,7 @@ jobs:
         pacman -S --noconfirm make git clang gcc bpf clang llvm libbpf linux-headers
 
     - name: Check formatting
-      run: make format
+      run: make check-format
 
     - name: Lint
       run: make tidy

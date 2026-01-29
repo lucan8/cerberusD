@@ -4,195 +4,175 @@
 #ifndef __MAIN_BPF_SKEL_H__
 #define __MAIN_BPF_SKEL_H__
 
+#include <bpf/libbpf.h>
 #include <errno.h>
 #include <stdlib.h>
-#include <bpf/libbpf.h>
 
 #define BPF_SKEL_SUPPORTS_MAP_AUTO_ATTACH 1
 
 struct main_bpf {
-	struct bpf_object_skeleton *skeleton;
-	struct bpf_object *obj;
-	struct {
-		struct bpf_map *ignored_pids;
-		struct bpf_map *rb;
-		struct bpf_map *trust_scores;
-		struct bpf_map *rodata;
-	} maps;
-	struct {
-		struct bpf_program *handle_all_syscalls;
-	} progs;
-	struct {
-		struct bpf_link *handle_all_syscalls;
-	} links;
-	struct main_bpf__rodata {
-		pid_t pid_filter;
-	} *rodata;
+    struct bpf_object_skeleton *skeleton;
+    struct bpf_object *obj;
+    struct {
+        struct bpf_map *ignored_pids;
+        struct bpf_map *rb;
+        struct bpf_map *trust_scores;
+        struct bpf_map *rodata;
+    } maps;
+    struct {
+        struct bpf_program *handle_all_syscalls;
+    } progs;
+    struct {
+        struct bpf_link *handle_all_syscalls;
+    } links;
+    struct main_bpf__rodata {
+        pid_t pid_filter;
+    } *rodata;
 
 #ifdef __cplusplus
-	static inline struct main_bpf *open(const struct bpf_object_open_opts *opts = nullptr);
-	static inline struct main_bpf *open_and_load();
-	static inline int load(struct main_bpf *skel);
-	static inline int attach(struct main_bpf *skel);
-	static inline void detach(struct main_bpf *skel);
-	static inline void destroy(struct main_bpf *skel);
-	static inline const void *elf_bytes(size_t *sz);
+    static inline struct main_bpf *open(
+        const struct bpf_object_open_opts *opts = nullptr);
+    static inline struct main_bpf *open_and_load();
+    static inline int load(struct main_bpf *skel);
+    static inline int attach(struct main_bpf *skel);
+    static inline void detach(struct main_bpf *skel);
+    static inline void destroy(struct main_bpf *skel);
+    static inline const void *elf_bytes(size_t *sz);
 #endif /* __cplusplus */
 };
 
-static void
-main_bpf__destroy(struct main_bpf *obj)
-{
-	if (!obj)
-		return;
-	if (obj->skeleton)
-		bpf_object__destroy_skeleton(obj->skeleton);
-	free(obj);
+static void main_bpf__destroy(struct main_bpf *obj) {
+    if (!obj) return;
+    if (obj->skeleton) bpf_object__destroy_skeleton(obj->skeleton);
+    free(obj);
 }
 
-static inline int
-main_bpf__create_skeleton(struct main_bpf *obj);
+static inline int main_bpf__create_skeleton(struct main_bpf *obj);
 
-static inline struct main_bpf *
-main_bpf__open_opts(const struct bpf_object_open_opts *opts)
-{
-	struct main_bpf *obj;
-	int err;
+static inline struct main_bpf *main_bpf__open_opts(
+    const struct bpf_object_open_opts *opts) {
+    struct main_bpf *obj;
+    int err;
 
-	obj = (struct main_bpf *)calloc(1, sizeof(*obj));
-	if (!obj) {
-		errno = ENOMEM;
-		return NULL;
-	}
+    obj = (struct main_bpf *)calloc(1, sizeof(*obj));
+    if (!obj) {
+        errno = ENOMEM;
+        return NULL;
+    }
 
-	err = main_bpf__create_skeleton(obj);
-	if (err)
-		goto err_out;
+    err = main_bpf__create_skeleton(obj);
+    if (err) goto err_out;
 
-	err = bpf_object__open_skeleton(obj->skeleton, opts);
-	if (err)
-		goto err_out;
+    err = bpf_object__open_skeleton(obj->skeleton, opts);
+    if (err) goto err_out;
 
-	return obj;
+    return obj;
 err_out:
-	main_bpf__destroy(obj);
-	errno = -err;
-	return NULL;
+    main_bpf__destroy(obj);
+    errno = -err;
+    return NULL;
 }
 
-static inline struct main_bpf *
-main_bpf__open(void)
-{
-	return main_bpf__open_opts(NULL);
+static inline struct main_bpf *main_bpf__open(void) {
+    return main_bpf__open_opts(NULL);
 }
 
-static inline int
-main_bpf__load(struct main_bpf *obj)
-{
-	return bpf_object__load_skeleton(obj->skeleton);
+static inline int main_bpf__load(struct main_bpf *obj) {
+    return bpf_object__load_skeleton(obj->skeleton);
 }
 
-static inline struct main_bpf *
-main_bpf__open_and_load(void)
-{
-	struct main_bpf *obj;
-	int err;
+static inline struct main_bpf *main_bpf__open_and_load(void) {
+    struct main_bpf *obj;
+    int err;
 
-	obj = main_bpf__open();
-	if (!obj)
-		return NULL;
-	err = main_bpf__load(obj);
-	if (err) {
-		main_bpf__destroy(obj);
-		errno = -err;
-		return NULL;
-	}
-	return obj;
+    obj = main_bpf__open();
+    if (!obj) return NULL;
+    err = main_bpf__load(obj);
+    if (err) {
+        main_bpf__destroy(obj);
+        errno = -err;
+        return NULL;
+    }
+    return obj;
 }
 
-static inline int
-main_bpf__attach(struct main_bpf *obj)
-{
-	return bpf_object__attach_skeleton(obj->skeleton);
+static inline int main_bpf__attach(struct main_bpf *obj) {
+    return bpf_object__attach_skeleton(obj->skeleton);
 }
 
-static inline void
-main_bpf__detach(struct main_bpf *obj)
-{
-	bpf_object__detach_skeleton(obj->skeleton);
+static inline void main_bpf__detach(struct main_bpf *obj) {
+    bpf_object__detach_skeleton(obj->skeleton);
 }
 
 static inline const void *main_bpf__elf_bytes(size_t *sz);
 
-static inline int
-main_bpf__create_skeleton(struct main_bpf *obj)
-{
-	struct bpf_object_skeleton *s;
-	struct bpf_map_skeleton *map __attribute__((unused));
-	int err;
+static inline int main_bpf__create_skeleton(struct main_bpf *obj) {
+    struct bpf_object_skeleton *s;
+    struct bpf_map_skeleton *map __attribute__((unused));
+    int err;
 
-	s = (struct bpf_object_skeleton *)calloc(1, sizeof(*s));
-	if (!s)	{
-		err = -ENOMEM;
-		goto err;
-	}
+    s = (struct bpf_object_skeleton *)calloc(1, sizeof(*s));
+    if (!s) {
+        err = -ENOMEM;
+        goto err;
+    }
 
-	s->sz = sizeof(*s);
-	s->name = "main_bpf";
-	s->obj = &obj->obj;
+    s->sz = sizeof(*s);
+    s->name = "main_bpf";
+    s->obj = &obj->obj;
 
-	/* maps */
-	s->map_cnt = 4;
-	s->map_skel_sz = 24;
-	s->maps = (struct bpf_map_skeleton *)calloc(s->map_cnt,
-			sizeof(*s->maps) > 24 ? sizeof(*s->maps) : 24);
-	if (!s->maps) {
-		err = -ENOMEM;
-		goto err;
-	}
+    /* maps */
+    s->map_cnt = 4;
+    s->map_skel_sz = 24;
+    s->maps = (struct bpf_map_skeleton *)calloc(
+        s->map_cnt, sizeof(*s->maps) > 24 ? sizeof(*s->maps) : 24);
+    if (!s->maps) {
+        err = -ENOMEM;
+        goto err;
+    }
 
-	map = (struct bpf_map_skeleton *)((char *)s->maps + 0 * s->map_skel_sz);
-	map->name = "ignored_pids";
-	map->map = &obj->maps.ignored_pids;
+    map = (struct bpf_map_skeleton *)((char *)s->maps + 0 * s->map_skel_sz);
+    map->name = "ignored_pids";
+    map->map = &obj->maps.ignored_pids;
 
-	map = (struct bpf_map_skeleton *)((char *)s->maps + 1 * s->map_skel_sz);
-	map->name = "rb";
-	map->map = &obj->maps.rb;
+    map = (struct bpf_map_skeleton *)((char *)s->maps + 1 * s->map_skel_sz);
+    map->name = "rb";
+    map->map = &obj->maps.rb;
 
-	map = (struct bpf_map_skeleton *)((char *)s->maps + 2 * s->map_skel_sz);
-	map->name = "trust_scores";
-	map->map = &obj->maps.trust_scores;
+    map = (struct bpf_map_skeleton *)((char *)s->maps + 2 * s->map_skel_sz);
+    map->name = "trust_scores";
+    map->map = &obj->maps.trust_scores;
 
-	map = (struct bpf_map_skeleton *)((char *)s->maps + 3 * s->map_skel_sz);
-	map->name = "main_bpf.rodata";
-	map->map = &obj->maps.rodata;
-	map->mmaped = (void **)&obj->rodata;
+    map = (struct bpf_map_skeleton *)((char *)s->maps + 3 * s->map_skel_sz);
+    map->name = "main_bpf.rodata";
+    map->map = &obj->maps.rodata;
+    map->mmaped = (void **)&obj->rodata;
 
-	/* programs */
-	s->prog_cnt = 1;
-	s->prog_skel_sz = sizeof(*s->progs);
-	s->progs = (struct bpf_prog_skeleton *)calloc(s->prog_cnt, s->prog_skel_sz);
-	if (!s->progs) {
-		err = -ENOMEM;
-		goto err;
-	}
+    /* programs */
+    s->prog_cnt = 1;
+    s->prog_skel_sz = sizeof(*s->progs);
+    s->progs = (struct bpf_prog_skeleton *)calloc(s->prog_cnt, s->prog_skel_sz);
+    if (!s->progs) {
+        err = -ENOMEM;
+        goto err;
+    }
 
-	s->progs[0].name = "handle_all_syscalls";
-	s->progs[0].prog = &obj->progs.handle_all_syscalls;
-	s->progs[0].link = &obj->links.handle_all_syscalls;
+    s->progs[0].name = "handle_all_syscalls";
+    s->progs[0].prog = &obj->progs.handle_all_syscalls;
+    s->progs[0].link = &obj->links.handle_all_syscalls;
 
-	s->data = main_bpf__elf_bytes(&s->data_sz);
+    s->data = main_bpf__elf_bytes(&s->data_sz);
 
-	obj->skeleton = s;
-	return 0;
+    obj->skeleton = s;
+    return 0;
 err:
-	bpf_object__destroy_skeleton(s);
-	return err;
+    bpf_object__destroy_skeleton(s);
+    return err;
 }
 
-static inline const void *main_bpf__elf_bytes(size_t *sz)
-{
-	static const char data[] __attribute__((__aligned__(8))) = "\
+static inline const void *main_bpf__elf_bytes(size_t *sz) {
+    static const char data[] __attribute__((__aligned__(8))) =
+        "\
 \x7f\x45\x4c\x46\x02\x01\x01\0\0\0\0\0\0\0\0\0\x01\0\xf7\0\x01\0\0\0\0\0\0\0\0\
 \0\0\0\0\0\0\0\0\0\0\0\x78\x5b\0\0\0\0\0\0\0\0\0\0\x40\0\0\0\0\0\x40\0\x1c\0\
 \x01\0\xbf\x16\0\0\0\0\0\0\x85\0\0\0\x0e\0\0\0\x77\0\0\0\x20\0\0\0\x63\x0a\xfc\
@@ -1214,12 +1194,14 @@ static inline const void *main_bpf__elf_bytes(size_t *sz)
 \x98\x3a\0\0\0\0\0\0\x98\x01\0\0\0\0\0\0\x01\0\0\0\x0b\0\0\0\x08\0\0\0\0\0\0\0\
 \x18\0\0\0\0\0\0\0";
 
-	*sz = sizeof(data) - 1;
-	return (const void *)data;
+    *sz = sizeof(data) - 1;
+    return (const void *)data;
 }
 
 #ifdef __cplusplus
-struct main_bpf *main_bpf::open(const struct bpf_object_open_opts *opts) { return main_bpf__open_opts(opts); }
+struct main_bpf *main_bpf::open(const struct bpf_object_open_opts *opts) {
+    return main_bpf__open_opts(opts);
+}
 struct main_bpf *main_bpf::open_and_load() { return main_bpf__open_and_load(); }
 int main_bpf::load(struct main_bpf *skel) { return main_bpf__load(skel); }
 int main_bpf::attach(struct main_bpf *skel) { return main_bpf__attach(skel); }
@@ -1228,13 +1210,13 @@ void main_bpf::destroy(struct main_bpf *skel) { main_bpf__destroy(skel); }
 const void *main_bpf::elf_bytes(size_t *sz) { return main_bpf__elf_bytes(sz); }
 #endif /* __cplusplus */
 
-__attribute__((unused)) static void
-main_bpf__assert(struct main_bpf *s __attribute__((unused)))
-{
+__attribute__((unused)) static void main_bpf__assert(struct main_bpf *s
+                                                     __attribute__((unused))) {
 #ifdef __cplusplus
 #define _Static_assert static_assert
 #endif
-	_Static_assert(sizeof(s->rodata->pid_filter) == 4, "unexpected size of 'pid_filter'");
+    _Static_assert(sizeof(s->rodata->pid_filter) == 4,
+                   "unexpected size of 'pid_filter'");
 #ifdef __cplusplus
 #undef _Static_assert
 #endif

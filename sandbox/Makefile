@@ -23,7 +23,7 @@ TARGET      := $(BIN_DIR)/$(TARGET_NAME)
 
 .PHONY: all clean format
 
-all: $(TARGET)
+build: $(TARGET)
 
 run:
 	./$(TARGET)
@@ -50,6 +50,9 @@ clean:
 	@echo "Cleaned up build artifacts."
 
 format:
+	find . -iname "*.hpp" -o -iname "*.cpp" -o -iname "*.h" -o -iname "*.c" | xargs clang-format -i
+
+check-format:
 	find . -iname "*.hpp" -o -iname "*.cpp" -o -iname "*.h" -o -iname "*.c" | xargs clang-format --dry-run --Werror -i
 
 tidy:

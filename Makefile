@@ -5,6 +5,9 @@ SUBDIRS := monitor daemon sandbox
 build:
 	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir build || exit 1; done
 
+check-format:
+	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir format || exit 1; done
+
 format:
 	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir format || exit 1; done
 
