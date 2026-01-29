@@ -1,5 +1,5 @@
 #include <stdio.h>
-
+#include <unistd.h>
 int main(){
-    printf("I'm a child!\n");
+    printf("Hello from child %d!\n", getpid());
 }

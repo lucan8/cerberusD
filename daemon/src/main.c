@@ -201,7 +201,7 @@ bool is_sens_path(sens_path_entry_t* sens_path_set, const char* path){
     return false;
 }
 
-int handle_ev_openat(struct env* env, struct event_info_file_t* data){
+int handle_ev_openat(struct env* env, event_info_file_t* data){
     p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
 
     entry->proc_info.openat_count++;
@@ -212,7 +212,7 @@ int handle_ev_openat(struct env* env, struct event_info_file_t* data){
     return SUCCESS_CODE;
 }
 
-int handle_ev_unlinkat(struct env* env, struct event_info_file_t* data){
+int handle_ev_unlinkat(struct env* env, event_info_file_t* data){
     p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
     entry->proc_info.unlink_count++;
     
@@ -222,7 +222,7 @@ int handle_ev_unlinkat(struct env* env, struct event_info_file_t* data){
 }
 
 //TODO: We could also track similar renames like going from file.txt to file_enc.txt, helps with ransomware
-int handle_ev_renameat2(struct env* env, struct event_info_rename_t* data){
+int handle_ev_renameat2(struct env* env, event_info_rename_t* data){
     p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
     
     entry->proc_info.renameat_count++;
@@ -233,7 +233,7 @@ int handle_ev_renameat2(struct env* env, struct event_info_rename_t* data){
     return SUCCESS_CODE;
 }
 
-int handle_ev_connect(struct env* env, struct net_event_t* data){
+int handle_ev_connect(struct env* env, net_event_t* data){
     p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
     
     entry->proc_info.connect_count++;
@@ -244,7 +244,7 @@ int handle_ev_connect(struct env* env, struct net_event_t* data){
     return SUCCESS_CODE;
 }
 
-int handle_ev_accept(struct env* env, struct net_event_t* data){
+int handle_ev_accept(struct env* env, net_event_t* data){
     p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
     
     entry->proc_info.accept_count++;
@@ -255,11 +255,38 @@ int handle_ev_accept(struct env* env, struct net_event_t* data){
     return SUCCESS_CODE;
 }
 
+int handle_ev_clone(struct env* env, proc_event_t* data){
+    p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
+    
+
+    char* clone_type;
+    if (data->is_thread){
+        entry->proc_info.clone_th_count++;
+        clone_type = "THREAD\0";
+    }
+    else{
+        entry->proc_info.clone_proc_count++;
+        clone_type = "PROC\0";
+    }
+
+    printf("[EVENT]: name: %s, PID: %d, CLONE_TYPE: %s\n", event_t_to_string(data->id), data->pid, clone_type);
+    
+    return SUCCESS_CODE;
+}
+
+int handle_ev_exec(struct env* env, proc_event_t* data){
+    p_info_entry* entry = get_p_info_entry(&env->p_info_map, data->pid);
+    
+    entry->proc_info.exec_count++;
+
+    printf("[EVENT]: name: %s, PID: %d\n", event_t_to_string(data->id), data->pid);
+    
+    return SUCCESS_CODE;
+}
 
 int handle_event(void* ctx, void* data, size_t data_sz) {
     struct env *e_ctx = (struct env*) ctx;
     event_t *e_type = (event_t*) data;
-
     switch (*e_type){
         case SYSCALL_OPENAT:
             handle_ev_openat(ctx, data);
@@ -275,6 +302,12 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
             break;
         case SYSCALL_ACCEPT:
             handle_ev_accept(ctx, data);
+            break;
+        case SYSCALL_CLONE:
+            handle_ev_clone(ctx, data);
+            break;
+        case SYSCALL_EXECVE:
+            handle_ev_exec(ctx, data);
             break;
         default:
             printf("[WARN]: Unknown syscall %s\n", event_t_to_string(e_type[0]));
