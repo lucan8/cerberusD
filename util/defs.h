@@ -5,7 +5,7 @@
 
 // #define _POSIX_C_SOURCE 199309L // For CLOCK_MONOTONIC
 
-// Fields from the Daemon (/proc or polling)
+// Fields from the Daemon
 #define DAEMON_FIELDS(X) \
     X(uint64_t, cpu, "%lu") \
     X(uint64_t, mem, "%lu") \
@@ -16,7 +16,10 @@
     X(uint64_t, renameat_count, "%lu") \
     X(uint64_t, senstive_file_acc_count, "%lu") \
     X(uint64_t, connect_count, "%lu") \
-    X(uint64_t, accept_count, "%lu")
+    X(uint64_t, accept_count, "%lu") \
+    X(uint64_t, clone_proc_count, "%lu") \
+    X(uint64_t, clone_th_count, "%lu") \
+    X(uint64_t, exec_count, "%lu")
 
 // Fields from eBPF
 #define BPF_FIELDS(X) \
@@ -70,6 +73,12 @@ typedef struct net_event_t {
     uint16_t port;
     uint32_t ip;
 } net_event_t;
+
+typedef struct proc_event_t{
+    event_t id;
+    pid_t pid;
+    char is_thread;
+} proc_event_t;
 
 
 // TODO: This will need renaming

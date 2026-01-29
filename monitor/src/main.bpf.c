@@ -9,13 +9,10 @@
 
 // Can't find em? Define em
 #define AF_INET 2
-
-//these exist because my machine is dumb and does not automatically know this
+#define CS_CLONE_THREAD 0x00010000
 #ifndef BPF_MAP_TYPE_RINGBUF
 #define BPF_MAP_TYPE_RINGBUF 27
 #endif
-//remove it when you run locally
-
 
 // WARNING: Setting this to 0 will produce massive output!
 const pid_t pid_filter = 0;
@@ -276,5 +273,50 @@ int BPF_PROG(block_connect, struct socket *sock, struct sockaddr *address, int a
 
     // TODO: Restrict access based on trust score
     
+    return 0;
+}
+
+SEC("tp/task/task_newtask")
+int handle_new_task(struct trace_event_raw_task_newtask *ctx) {
+    u32 parent_pid = bpf_get_current_pid_tgid() >> 32;
+    u32 child_pid = ctx->pid;
+
+    // Ignore our and kernel pids
+    if (bpf_map_lookup_elem(&ignored_pids, &parent_pid))
+        return 0;
+
+    proc_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) 
+        return 0;
+
+    e->pid = parent_pid;
+    e->is_thread = (ctx->clone_flags & CS_CLONE_THREAD) != 0;
+    e->id = SYSCALL_CLONE;
+
+    bpf_ringbuf_submit(e, 0);
+    return 0;
+}
+
+SEC("lsm/bprm_check_security")
+int BPF_PROG(trace_bprm_check, struct linux_binprm *bprm){
+    uint32_t pid = bpf_get_current_pid_tgid() >> 32;
+
+    // Ignore our and kernel pids
+    if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
+        return 0;
+
+    proc_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) return 0;
+
+    e->id = SYSCALL_EXECVE;
+    e->pid = pid;
+
+    // Useful: get the actual filename for static analysis
+    // const char *path_ptr = BPF_CORE_READ(bprm, filename);
+    // if (path_ptr) {
+    //     bpf_probe_read_str(&e->bprm.filename, sizeof(e->bprm.filename), path_ptr);
+    // }
+
+    bpf_ringbuf_submit(e, 0);
     return 0;
 }
