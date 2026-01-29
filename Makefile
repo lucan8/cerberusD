@@ -2,10 +2,14 @@ SUBDIRS := monitor daemon sandbox
 
 .PHONY: all clean $(SUBDIRS)
 
-all: $(SUBDIRS)
+build:
+	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir build || exit 1; done
 
-$(SUBDIRS):
-	$(MAKE) -C $@
+format:
+	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir format || exit 1; done
+
+tidy:
+	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir tidy || exit 1; done
 
 clean:
 	@for dir in $(SUBDIRS); do \

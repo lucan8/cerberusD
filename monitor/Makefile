@@ -48,4 +48,7 @@ clean:
 	@echo "Cleaned BPF artifacts."
 
 format:
-	find . -iname "*.c" -o -iname "*.h" | xargs clang-format -i
+	find . -iname "*.c" -o -iname "*.h" | xargs clang-format --dry-run --Werror -i
+
+tidy:
+	find . \( -iname "*.cpp" -o -iname "*.hpp" \) -print0 | xargs -0 -r clang-tidy -p build -fix
