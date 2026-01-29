@@ -16,7 +16,7 @@ jobs:
     - name: Update system and install dependencies
       run: |
         pacman -Syu --noconfirm
-        pacman -S --noconfirm make git clang gcc bpf clang llvm libbpf linux-headers
+        pacman -S --noconfirm make git clang gcc bpf clang llvm libbpf linux-headers lib32-glibc
 
     - name: Check formatting
       run: make check-format
