@@ -48,6 +48,11 @@ vmlinux:
 log:
 	@echo "Starting BPF tracelog (Ctrl+C to stop)..."
 	sudo $(BPFTOOL) prog tracelog
+	
+load: build
+	@sudo rm -f /sys/fs/bpf/monitor_prog
+	sudo $(BPFTOOL) prog load $(BPF_OBJ) /sys/fs/bpf/monitor_prog autoattach
+	@echo "Program loaded to /sys/fs/bpf/monitor_prog"
 
 clean:
 	rm -f $(BPF_OBJ)
