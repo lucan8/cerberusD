@@ -1,7 +1,6 @@
 #pragma once
 
-// x86_64 syscall table:
-typedef enum SYSCALL_x86 {
+typedef enum event_t {
     SYSCALL_READ = 0,
     SYSCALL_WRITE = 1,
     SYSCALL_OPEN = 2,
@@ -383,11 +382,11 @@ typedef enum SYSCALL_x86 {
     SYSCALL_OPEN_TREE_ATTR = 467,
     SYSCALL_FILE_GETATTR = 468,
     SYSCALL_FILE_SETATTR = 469,
-} SYSCALL_x86;
+} event_t;
 
 static __always_inline char*
-syscall_x86_to_string(SYSCALL_x86 syscall) {
-    switch(syscall) {
+event_t_to_string(event_t e) {
+    switch(e) {
         case SYSCALL_READ:
             return "SYSCALL_READ";
         case SYSCALL_WRITE:

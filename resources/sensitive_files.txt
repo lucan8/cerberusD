@@ -1,0 +1,10 @@
+/etc/shadow
+/etc/sudoers
+/etc/ld.so.preload
+/etc/systemd/system/
+/etc/crontab
+/root/.ssh/authorized_keys
+/tmp/
+/var/log/auth.log
+/usr/bin/
+/proc/
