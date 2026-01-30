@@ -2,11 +2,11 @@ import numpy as np
 import socket, struct, os, time
 from collections import deque, defaultdict, Counter
 from sklearn.cluster import MiniBatchKMeans
+from sklearn.ensemble import IsolationForest
 from logger import *
 
 # CONFIG
-PROCESS_TRAITS = 469          # number of syscall IDs
-WINDOW_SIZE = 30              # seconds
+PROCESS_TRAITS = 18           # 5 (Daemon) + 13 (BPF) = 18 traits. PID is excluded from features.
 EMA_ALPHA = 0.3
 EPS = 1e-6
 
@@ -31,7 +31,6 @@ ema_violations = defaultdict(deque)   # pid -> timestamps
 mid_suspicion_processes = set()
 
 # IF model
-from sklearn.ensemble import IsolationForest
 iforest = IsolationForest(
     n_estimators=50,
     max_samples=128,
@@ -48,13 +47,18 @@ logger = Logger(LOG_PATH, ANOMALY_THRESHOLD, EMA_THRESHOLD, IF_THRESHOLD, LOG_AV
 class Event:
     def __init__(self):
         self.pid = 0
-        self.cmd = ""
-        self.syscall_id = 0
+        self.features = np.zeros(PROCESS_TRAITS, dtype=np.float32)
+        self.cmd = 'sigma'
 
     def from_bytes(self, data: bytes):
-        fmt = "=i16si"
-        self.pid, self.cmd, self.syscall_id = struct.unpack(fmt, data)
-        self.cmd = self.cmd.decode("ascii").strip("\x00")
+        # 19 unsigned long longs (uint64_t)
+        fmt = "=" + "Q" * 19
+        unpacked = struct.unpack(fmt, data)
+
+        # PID is last
+        self.pid = unpacked[18]
+
+        self.features = np.array(unpacked[:18], dtype=np.float32)
         return self
 
 # ONLINE KMEANS
@@ -84,11 +88,6 @@ print(f"Connected to {addr}")
 conn.send(struct.pack("!i", os.getpid()))
 conn.recv(RECV_BYTE_COUNT)
 
-# Pr
-process_windows = defaultdict(deque)
-process_tallies = defaultdict(Counter)
-initial_time = time.time()
-
 # MAIN LOOP
 with conn:
     while True:
@@ -96,28 +95,9 @@ with conn:
         if not data:
             break
 
-        event = Event().from_bytes(data)
+        event = Event().from_bytes(data)        
+        x = event.features
         now = time.time()
-        
-        # Update sliding window        
-        process_windows[event.pid].append((now, event.syscall_id))
-        process_tallies[event.pid][event.syscall_id] += 1
-
-        while process_windows[event.pid] and now - process_windows[event.pid][0][0] > WINDOW_SIZE:
-            _, old_syscall = process_windows[event.pid].popleft()
-            process_tallies[event.pid][old_syscall] -= 1
-            if process_tallies[event.pid][old_syscall] == 0:
-                del process_tallies[event.pid][old_syscall]
-        
-        # Require full window
-        if now - initial_time < WINDOW_SIZE:
-            conn.send(struct.pack("!f", 0.0))
-            continue
-    
-        # Build syscall feature vector
-        x = np.zeros(PROCESS_TRAITS, dtype=np.float32)
-        for sid, cnt in process_tallies[event.pid].items():
-            x[sid] = cnt
     
         # Train KMeans incrementally
         cluster_fit_buffer.append(x)
@@ -150,13 +130,7 @@ with conn:
             cluster_ema[cluster_id] = ema_new
             cluster_dev[cluster_id] = dev_new
 
-            active = x > 0
-            if np.any(active):
-                EMA_score = float(
-                    np.mean(np.abs(delta[active]) / (dev_new[active] + EPS))
-                )
-            else:
-                EMA_score = 0.0
+            EMA_score = float(np.mean(np.abs(delta) / (cluster_dev[cluster_id] + EPS)))
 
         # Log EMA score
         logger.log_score(
@@ -173,7 +147,6 @@ with conn:
 
         if EMA_score >= EMA_THRESHOLD:
             ema_violations[event.pid].append(now)
-            
             if len(ema_violations[event.pid]) >= ESCALATION_COUNT:
                 mid_suspicion_processes.add(event.pid)
 
@@ -181,17 +154,15 @@ with conn:
         else:
             if event.pid in mid_suspicion_processes:
                 if len(ema_violations[event.pid]) == 0:
-                    mid_suspicion_processes.remove(event.pid)                
+                    mid_suspicion_processes.remove(event.pid)
 
                     logger.log_debug(now=now, msg=f'Unmarked process pid - {event.pid} name - {event.cmd}')
 
         # Run IF if process is sus
-        if event.pid in mid_suspicion_processes:            
+        if event.pid in mid_suspicion_processes:
             if_fit_buffer.append(x)
 
-#            logger.log_debug(now=now, msg=f'IF buffer size - {len(if_fit_buffer)}')
-
-            if len(if_fit_buffer) >= IF_BATCH:                
+            if len(if_fit_buffer) >= IF_BATCH:
                 iforest.fit(np.array(if_fit_buffer))
                 if_fit_buffer.clear()
 
