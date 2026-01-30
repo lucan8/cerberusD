@@ -1,11 +1,11 @@
 #define BPF_NO_GLOBAL_DATA
 
-#include "../vmlinux.h"
-#include <bpf/bpf_helpers.h>
+#include "vmlinux.h"
+// #include <bpf/bpf_helpers.h>
 #include <bpf/bpf_tracing.h>
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_endian.h>
-#include "../../util/defs.h"
+#include "defs.h"
 
 // Can't find em? Define em
 #define AF_INET 2
