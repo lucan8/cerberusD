@@ -248,11 +248,9 @@ int main() {
 
     printf("Pid ignored successfully!\n");
     printf("Waiting for messages from main daemon...\n");
-    // To limit output
-    int proc_count = 30;
 
     size_t layer1_thr = 70;
-    while (proc_count--) {
+    while (1) {
         // Get pid and trust score from main daemon
         struct proc_trust_score_t entry;
         if (recv(sock_fd, &entry, sizeof(entry), 0) <= 0) {

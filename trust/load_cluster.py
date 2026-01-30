@@ -52,7 +52,7 @@ MODEL_PATH = "models/clustering/model"
 clustering = joblib.load(MODEL_PATH) 
 
 SOCK_HOST = "127.0.0.1"
-SOCK_PORT = 9301
+SOCK_PORT = 9302
 
 RECV_BYTE_COUNT = 4096
 WINDOW_SIZE = 2 #Hold information going back 60 seconds 

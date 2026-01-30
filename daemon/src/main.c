@@ -538,7 +538,7 @@ int main() {
         ring_buffer__new(my_env.timers[0].fd, handle_event,
                          &my_env,  // This becomes 'ctx' in the handler
                          NULL);
-
+    
     // Poll for events
     while (poll(my_env.timers, 2, -1) > 0) {
         // Poll ringbuffer for events
