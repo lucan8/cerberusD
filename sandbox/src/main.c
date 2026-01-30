@@ -1,7 +1,4 @@
-#include <stdio.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <string.h>
+#include <dirent.h>
 #include <errno.h>
 #include <sys/types.h>
 #include "../../util/util.h"
@@ -14,7 +11,7 @@
 // TODO: Automated tests for throttle and unthrottle
 
 // Struct holding limits for a cgroup
-struct cgroup_limits{
+struct cgroup_limits {
     size_t max_cpu_usage;
     size_t max_mem_usage;
     size_t max_pid_count;
@@ -22,7 +19,7 @@ struct cgroup_limits{
 
 int write_limit(char limit_str[], char limit_path[]){
     int fd = open(limit_path, O_WRONLY);
-    if (fd < 0){
+    if (fd < 0) {
         char err_msg[100];
         sprintf(err_msg, "ERROR: write_limit: open on %s", limit_path);
         perror(err_msg);
@@ -37,7 +34,7 @@ int write_limit(char limit_str[], char limit_path[]){
 }
 
 // Writes limits to proc_group
-int write_limits(const struct cgroup_limits* limits, char proc_cgroup[]){
+int write_limits(const struct cgroup_limits* limits, char proc_cgroup[]) {
     // Set CPU limit (eg: 5000 out of 100000 usec = 5% CPU)
     char cpu_limit_path[512], cpu_limit_str[50];
     sprintf(cpu_limit_path, "%s/cpu.max", proc_cgroup);
@@ -162,7 +159,7 @@ int unthrottle_process(int pid){
     int fd = open(cgroup_file, O_WRONLY);
     if (fd < 0) {
         perror("Failed to open root cgroup.procs");
-        return - 1;
+        return -1;
     }
 
     dprintf(fd, "%d", pid);
@@ -174,9 +171,8 @@ int unthrottle_process(int pid){
     sprintf(proc_cgroup_path, "%s/%d", PARENT_CGROUP_PATH, pid);
     sprintf(proc_cgroup_file_path, "%s/cgroup.procs", proc_cgroup_path);
 
-    if (is_file_empty(proc_cgroup_file_path))
-        rmdir(proc_cgroup_path);
-    
+    if (is_file_empty(proc_cgroup_file_path)) rmdir(proc_cgroup_path);
+
     printf("Removed %s successfully!\n", proc_cgroup_path);
     return SUCCESS_CODE;
 }

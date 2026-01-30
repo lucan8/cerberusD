@@ -27,7 +27,7 @@ struct {
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 128);
-    __type(key, pid_t);   // PID
+    __type(key, pid_t);      // PID
     __type(value, uint8_t);  // Dummy value
 } ignored_pids SEC(".maps");
 

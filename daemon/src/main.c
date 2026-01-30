@@ -1,3 +1,5 @@
+#include <arpa/inet.h>
+#include <bpf/bpf.h>
 #include <bpf/libbpf.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -155,7 +157,7 @@ int filter_pid(int ignore_pids_map_fd, pid_t pid) {
         perror("Failed to update ignore map");
     else
         printf("Filtering PID: %d\n", pid);
-    
+
     return err;
 }
 
@@ -471,7 +473,6 @@ int run(struct env* e) {
 
     return SUCCESS_CODE;
 }
-
 
 int main() {
     struct env my_env;
