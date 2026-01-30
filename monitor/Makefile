@@ -3,6 +3,9 @@ SRC_DIR     := src
 BUILD_DIR   := build
 DAEMON_INC  := ../daemon/src
 
+VMLINUX_BTF := /sys/kernel/btf/vmlinux
+VMLINUX_H := vmlinux.h
+
 CLANG       := clang
 BPFTOOL     := bpftool
 
@@ -16,16 +19,11 @@ BPF_SRC  := $(SRC_DIR)/$(TARGET_NAME).bpf.c
 BPF_OBJ  := $(BUILD_DIR)/$(TARGET_NAME).bpf.o
 SKEL_H   := $(DAEMON_INC)/$(TARGET_NAME).skel.h
 
-.PHONY: all build skel load log clean format
+.PHONY: all build skel vmlinux load log clean format
 
-all: build skel
+all: skel vmlinux  build
 
-build: $(BPF_OBJ)
-
-$(BPF_OBJ): $(BPF_SRC)
-	@mkdir -p $(BUILD_DIR)
-	$(CLANG) $(BPF_CFLAGS) -c $< -o $@
-	@echo "BPF Object built: $@"
+build: skel
 
 skel: $(SKEL_H)
 
@@ -34,11 +32,15 @@ $(SKEL_H): $(BPF_OBJ)
 	$(BPFTOOL) gen skeleton $< > $@
 	@echo "Skeleton generated: $@"
 
-load: build
-	@sudo rm -f /sys/fs/bpf/monitor_prog
-	sudo $(BPFTOOL) prog load $(BPF_OBJ) /sys/fs/bpf/monitor_prog autoattach
-	@echo "Program loaded to /sys/fs/bpf/monitor_prog"
+$(BPF_OBJ): $(BPF_SRC) vmlinux
+	@mkdir -p $(BUILD_DIR)
+	$(CLANG) $(BPF_CFLAGS) -c $< -o $@
+	@echo "BPF Object built: $@"
 
+vmlinux:
+	@echo "Generating $(VMLINUX_H)..."
+	$(BPFTOOL) btf dump file $(VMLINUX_BTF) format c > $(VMLINUX_H)
+	
 log:
 	@echo "Starting BPF tracelog (Ctrl+C to stop)..."
 	sudo $(BPFTOOL) prog tracelog

@@ -7,3 +7,4 @@ trust/models
 **/bin/
 **/build/
 **/build*/
+daemon/src/main.skel.h
