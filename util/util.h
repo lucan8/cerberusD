@@ -118,7 +118,7 @@ uint32_t get_value_from_file(const char *path, const char *key) {
     uint64_t val = 0;
     FILE *f = fopen(path, "r");
     if (f == NULL){
-        perror("get_value_from_file: fopen");
+        perror("[WARN]: get_value_from_file: fopen");
         return val;
     }
 
@@ -138,13 +138,13 @@ uint32_t get_value_from_file(const char *path, const char *key) {
 }
 
 // TODO: THIS SET OF FUNCTIONS WOULD BENEFIT FROM SOME KIND OF MACRO
-struct trust_score_map_entry ts_entry_from_net(const struct trust_score_map_entry* net_entry){
-    struct trust_score_map_entry res = {.pid = ntohl(net_entry->pid), .score = ntohs(net_entry->score)};
+struct proc_trust_score_t ts_entry_from_net(const struct proc_trust_score_t* net_entry){
+    struct proc_trust_score_t res = {.pid = ntohl(net_entry->pid), .score = ntohs(net_entry->score)};
     return res;
 }
 
-struct trust_score_map_entry ts_entry_to_net(const struct trust_score_map_entry* h_entry){
-    struct trust_score_map_entry res = {.pid = htonl(h_entry->pid), .score = htons(h_entry->score)};
+struct proc_trust_score_t ts_entry_to_net(const struct proc_trust_score_t* h_entry){
+    struct proc_trust_score_t res = {.pid = htonl(h_entry->pid), .score = htons(h_entry->score)};
     return res;
 }
 
@@ -167,17 +167,31 @@ struct proc_info_t proc_info_to_net(const struct proc_info_t* h) {
     return res;
 }
 
-struct proc_info_t metrics_diff(const struct proc_info_t* p1, const struct proc_info_t* p2) {
-    struct proc_info_t res = {0};
-    #define DIFF(type, name, fmt) res.name = p1->name - p2->name;
+// p2 - p1
+daemon_proc_map_val_t metrics_diff_daemon(const daemon_proc_map_val_t* p1, const daemon_proc_map_val_t* p2) {
+    daemon_proc_map_val_t res = {0};
+    #define DIFF(type, name, fmt) res.name = p2->name - p1->name;
     DAEMON_FIELDS(DIFF)
-    BPF_FIELDS(DIFF)
     #undef DIFF
     return res;
 }
 
-void print_proc_met(const struct proc_info_t* p) {
-    printf("PID: %lu, ", p->pid);
+// Shallow copy from src to dst
+void metrics_copy_daemon(const daemon_proc_map_val_t* src, daemon_proc_map_val_t* dst) {
+    #define COPY(type, name, fmt) dst->name = src->name;
+    DAEMON_FIELDS(COPY)
+    #undef COPY
+}
+
+// Shallow copy from src to dst
+void metrics_copy_ebpf(const bpf_proc_map_val_t* src, bpf_proc_map_val_t* dst) {
+    #define COPY(type, name, fmt) dst->name = src->name;
+    BPF_FIELDS(COPY)
+    #undef COPY
+}
+
+void print_proc_met(const proc_info_t* p) {
+    printf("[DEBUG]: PID: %lu, ", p->pid);
     #define PRINT(type, name, fmt) printf(#name ": " fmt ", ", p->name);
     DAEMON_FIELDS(PRINT)
     BPF_FIELDS(PRINT)

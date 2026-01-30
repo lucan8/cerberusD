@@ -31,6 +31,21 @@ struct {
     __type(value, uint8_t);  // Dummy value
 } ignored_pids SEC(".maps");
 
+
+// Sensitive paths trie
+// struct path_key {
+//     __u32 prefixlen;      // Depth of the match in bits
+//     char path[256];       // The string path
+// };
+
+// struct {
+//     __uint(type, BPF_MAP_TYPE_LPM_TRIE);
+//     __uint(max_entries, 1024);
+//     __type(key, struct path_key);
+//     __type(value, __u32); 
+//     __uint(map_flags, BPF_F_NO_PREALLOC); // Required for LPM Trie
+// } secure_paths SEC(".maps");
+
 // Define a map for process information (like network usage/sec and trust score)
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
@@ -78,6 +93,20 @@ struct sock_length_args {
     int ret;       // Number of bytes (the length)
 };
 
+// Returns the value associated with the key (pid) and creates a new entry if needed
+static bpf_proc_map_val_t* get_proc_map_val(pid_t pid){
+    // Create entry for pid if it does not exist
+    bpf_proc_map_val_t* value = bpf_map_lookup_elem(&proc_info, &pid);
+    if (!value) {
+        bpf_proc_map_val_t initial = {};
+        bpf_map_update_elem(&proc_info, &pid, &initial, BPF_ANY);
+        // Re-lookup because the verifier needs to see a valid pointer
+        value = bpf_map_lookup_elem(&proc_info, &pid);
+    }
+
+    return value;
+}
+
 SEC("tp/syscalls/sys_enter_openat")
 int handle_openat_enter(struct trace_event_raw_sys_enter_openat *ctx) {
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
@@ -85,13 +114,23 @@ int handle_openat_enter(struct trace_event_raw_sys_enter_openat *ctx) {
     if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
 
-    struct event_info_file_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    // Update counters
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
+        return 0;
+    __sync_fetch_and_add(&value->openat_count, 1);
+
+    // Allocate ringbuffer
+    struct open_unlink_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
     if (!e) 
         return 0;
 
+    // Special counter for sensitive paths
+    bpf_probe_read_user_str(&e->path, sizeof(e->path), ctx->filename);
+    // __sync_fetch_and_add(&value->senstive_file_acc_count, is_sens_path(sens_path_set, e->path));
+
     e->pid = pid;
     e->id = SYSCALL_OPENAT;
-    bpf_probe_read_user_str(&e->path, sizeof(e->path), ctx->filename);
     
     bpf_ringbuf_submit(e, 0);
     return 0;
@@ -105,10 +144,18 @@ int handle_unlinkat_enter(struct trace_event_raw_sys_enter_unlinkat *ctx) {
     if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
 
-    struct event_info_file_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    // Update counter
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
+        return 0;
+    __sync_fetch_and_add(&value->unlink_count, 1);
+
+    // Allocate ringbuffer
+    struct open_unlink_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
     if (!e) 
         return 0;
 
+    // Fill and submit
     e->pid = pid;
     e->id = SYSCALL_UNLINKAT;
     bpf_probe_read_user_str(&e->path, sizeof(e->path), ctx->pathname);
@@ -124,10 +171,18 @@ int handle_renameat2_enter(struct trace_event_raw_sys_enter_renameat2 *ctx) {
     if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
 
-    struct event_info_rename_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    // Update counter
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
+        return 0;
+    __sync_fetch_and_add(&value->renameat_count, 1);
+
+    // Allocate ringbuffer
+    struct rename_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
     if (!e) 
         return 0;
 
+    // Fill and submit
     e->pid = pid;
     e->id = SYSCALL_RENAMEAT2;
     bpf_probe_read_user_str(&e->old_path, sizeof(e->old_path), ctx->oldname);
@@ -154,17 +209,8 @@ int handle_send(struct sock_length_args *ctx) {
     if (family != AF_INET)
         return 0; 
 
-    // Create entry for pid if it does not exist
-    bpf_proc_map_val_t* value = bpf_map_lookup_elem(&proc_info, &pid);
-    if (!value) {
-        bpf_proc_map_val_t initial = {};
-        bpf_map_update_elem(&proc_info, &pid, &initial, BPF_ANY);
-        // Re-lookup because the verifier needs to see a valid pointer
-        value = bpf_map_lookup_elem(&proc_info, &pid);
-    }
-
-    // Verifier is really picky
-    if (!value) 
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
         return 0;
 
     // Increment counters based on the socket type
@@ -194,30 +240,22 @@ int handle_recv(struct sock_length_args *ctx) {
     if (family != AF_INET)
         return 0; 
 
-    // Create entry for pid if it does not exist
-    bpf_proc_map_val_t* value = bpf_map_lookup_elem(&proc_info, &pid);
-    if (!value) {
-        bpf_proc_map_val_t initial = {};
-        bpf_map_update_elem(&proc_info, &pid, &initial, BPF_ANY);
-        // Re-lookup because the verifier needs to see a valid pointer
-        value = bpf_map_lookup_elem(&proc_info, &pid);
-    }
-
-    // Verifier is really picky
-    if (!value) 
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
         return 0;
 
     // Increment counters based on the socket type
     uint16_t type;
     type = BPF_CORE_READ(sk, sk_type) & 0xf;
     
-    if (type == SOCK_STREAM) // SOCK_STREAM
+    if (type == SOCK_STREAM)
         __sync_fetch_and_add(&value->tcp_recv_byte_count, ctx->ret);
-    else if (type == SOCK_DGRAM) // SOCK_DGRAM
+    else if (type == SOCK_DGRAM)
         __sync_fetch_and_add(&value->udp_recv_byte_count, ctx->ret);
 
     return 0;
 }
+
 SEC("lsm/socket_accept")
 int BPF_PROG(block_untrusted_accept, struct socket *sock, struct socket *newsock){
     pid_t pid = bpf_get_current_pid_tgid() >> 32;
@@ -226,8 +264,14 @@ int BPF_PROG(block_untrusted_accept, struct socket *sock, struct socket *newsock
     if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
 
-    // Reserve ringbuffer
-    net_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    // Update counter
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
+        return 0;
+    __sync_fetch_and_add(&value->accept_count, 1);
+
+    // Allocate ringbuffer
+    struct net_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
     if (!e) 
         return 0;
 
@@ -235,7 +279,6 @@ int BPF_PROG(block_untrusted_accept, struct socket *sock, struct socket *newsock
     e->id = SYSCALL_ACCEPT;
     e->pid = pid;
     bpf_ringbuf_submit(e, 0);
-
 
     return 0; // ALLOW the connection
 }
@@ -251,14 +294,20 @@ int BPF_PROG(block_connect, struct socket *sock, struct sockaddr *address, int a
     // Only care about internet connections
     if (address->sa_family != AF_INET)
         return 0;
-
-    // Reserve ringbuffer
-    net_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
-    if (!e) 
-        return 0;
     
+    // Update counter
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
+        return 0;
+    __sync_fetch_and_add(&value->connect_count, 1);
+
     // Cast, we only need the acutal address info now
     struct sockaddr_in* local_addr = (struct sockaddr_in*) address;
+
+    // Allocate ringbuffer
+    struct net_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) 
+        return 0;
 
     // Fill and Submit
     e->id = SYSCALL_CONNECT;
@@ -284,13 +333,26 @@ int handle_new_task(struct trace_event_raw_task_newtask *ctx) {
     // Ignore our and kernel pids
     if (bpf_map_lookup_elem(&ignored_pids, &parent_pid))
         return 0;
+    
+    // Update counters
+    bpf_proc_map_val_t* value = get_proc_map_val(parent_pid);
+    if (!value)
+        return 0;
 
+    uint8_t is_thread = (ctx->clone_flags & CS_CLONE_THREAD) != 0;
+    if (is_thread)
+        __sync_fetch_and_add(&value->clone_th_count, 1);
+    else
+        __sync_fetch_and_add(&value->clone_proc_count, 1);
+    
+    // Allocate ringbuffer
     proc_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
     if (!e) 
         return 0;
 
+    // Differentiate between threads and processes
+    e->is_thread = is_thread;
     e->pid = parent_pid;
-    e->is_thread = (ctx->clone_flags & CS_CLONE_THREAD) != 0;
     e->id = SYSCALL_CLONE;
 
     bpf_ringbuf_submit(e, 0);
@@ -305,9 +367,18 @@ int BPF_PROG(trace_bprm_check, struct linux_binprm *bprm){
     if (bpf_map_lookup_elem(&ignored_pids, &pid)) 
         return 0;
 
-    proc_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
-    if (!e) return 0;
+    // Update counter
+    bpf_proc_map_val_t* value = get_proc_map_val(pid);
+    if (!value)
+        return 0;
+    __sync_fetch_and_add(&value->exec_count, 1);
 
+    // Allocate ringbuffer
+    proc_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e)
+        return 0;
+
+    // Fill and submit
     e->id = SYSCALL_EXECVE;
     e->pid = pid;
 

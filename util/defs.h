@@ -11,6 +11,9 @@
     X(uint64_t, mem, "%lu") \
     X(uint64_t, io_read, "%lu") \
     X(uint64_t, io_write, "%lu") \
+
+// Fields from eBPF
+#define BPF_FIELDS(X) \
     X(uint64_t, openat_count, "%lu") \
     X(uint64_t, unlink_count, "%lu") \
     X(uint64_t, renameat_count, "%lu") \
@@ -19,14 +22,11 @@
     X(uint64_t, accept_count, "%lu") \
     X(uint64_t, clone_proc_count, "%lu") \
     X(uint64_t, clone_th_count, "%lu") \
-    X(uint64_t, exec_count, "%lu")
-
-// Fields from eBPF
-#define BPF_FIELDS(X) \
-    X(uint32_t, tcp_send_byte_count, "%u") \
-    X(uint32_t, tcp_recv_byte_count, "%u") \
-    X(uint32_t, udp_send_byte_count, "%u") \
-    X(uint32_t, udp_recv_byte_count, "%u")
+    X(uint64_t, exec_count, "%lu") \
+    X(uint64_t, tcp_send_byte_count, "%lu") \
+    X(uint64_t, tcp_recv_byte_count, "%lu") \
+    X(uint64_t, udp_send_byte_count, "%lu") \
+    X(uint64_t, udp_recv_byte_count, "%lu")
 
 #ifndef ntohll
 #define ntohll(x) be64toh(x)
@@ -39,7 +39,7 @@
 //TODO: These should somehow be easily accessible to python as well!
 int SUCCESS_CODE = 0;
 int FAIL_CODE = -1;
-int SEND_DATA_PERIOD = 5000; //Millis
+int SEND_DATA_PERIOD = 1000; //Millis
 int RB_POLL_PERIOD = 100; //Millis
 int TRUST_PORT = 9301;
 int SANDBOX_PORT = 9303;
@@ -51,21 +51,21 @@ char SENS_FILES_PATH[] = "../resources/sensitive_files.txt";
 
 typedef int pid_t;
 
+// TODO: Make a general struct that only has id and pid
 
-typedef struct event_info_file_t {
+typedef struct open_unlink_event_t {
     event_t id;
     pid_t pid;
     char path[128];
 
-} event_info_file_t;
+} open_unlink_event_t;
 
-typedef struct event_info_rename_t {
+typedef struct rename_event_t {
     event_t id;
     pid_t pid;
     char old_path[128];
     char new_path[128];
-} event_info_rename_t;
-
+} rename_event_t;
 
 typedef struct net_event_t {
     event_t id;
@@ -80,12 +80,10 @@ typedef struct proc_event_t{
     char is_thread;
 } proc_event_t;
 
-
-// TODO: This will need renaming
-struct trust_score_map_entry{
+typedef struct proc_trust_score_t{
     pid_t pid;
     uint16_t score;
-};
+} proc_trust_score_t;
 
 typedef struct bpf_proc_map_val_t {
     #define AS_STRUCT(type, name, fmt) type name;

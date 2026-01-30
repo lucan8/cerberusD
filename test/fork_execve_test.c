@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <pthread.h>
 #include <sys/types.h>
-
+#include <fcntl.h>
 
 void* run(void* args){
     printf("HELLO FROM THREAD %lu\n", pthread_self());

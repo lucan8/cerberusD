@@ -228,7 +228,7 @@ int main(){
     size_t layer1_thr = 70;
     while (proc_count--){
         // Get pid and trust score from main daemon
-        struct trust_score_map_entry entry;
+        struct proc_trust_score_t entry;
         if (recv(sock_fd, &entry, sizeof(entry), 0) <= 0) {
             perror("Receive main daemon failed");
             return FAIL_CODE;
