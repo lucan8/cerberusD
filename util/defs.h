@@ -41,10 +41,10 @@
 // TODO: These should somehow be easily accessible to python as well!
 int SUCCESS_CODE = 0;
 int FAIL_CODE = -1;
-int SEND_DATA_PERIOD = 300;  // Millis
+int SEND_DATA_PERIOD = 1000;  // Millis
 int RB_POLL_PERIOD = 100;    // Millis
-int TRUST_PORT = 9301;
-int SANDBOX_PORT = 9303;
+int TRUST_PORT = 9302;
+int SANDBOX_PORT = 9304;
 char COMM_ADDR[] = "127.0.0.1";
 
 char PARENT_CGROUP_PATH[] = "/sys/fs/cgroup/sandbox_jail";
