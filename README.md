@@ -1,5 +1,15 @@
 # cerberusD
 
+It is a dynamic analysis engine, that makes use of AI to improve the security
+of linux systems.
+
+Our system performs real-time kernel telemetry by capturing process-specific syscalls,
+which serve as input for an AI-driven behavioral analysis engine.
+
+This engine generates a dynamic trust score that dictates the level of enforcement
+applied; as the score decreases, the system incrementally tightens sandboxing 
+restrictions to mitigate potential threats.
+
 ## Run locally
 
 ### Dependencies
