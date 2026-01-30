@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Update system and install dependencies
+      run: |
+        pacman -Syu --noconfirm
+        pacman -S --noconfirm make git clang gcc bpf clang llvm libbpf linux-headers lib32-glibc uthash
+
+    - name: Check formatting
+      run: make check-format
+
+    - name: Lint
+      run: make tidy
+
+    - name: Build project
+      run: make build
+
+    - name: Run tests
+      run: echo "TODO"
+
