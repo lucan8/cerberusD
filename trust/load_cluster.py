@@ -77,5 +77,5 @@ with conn:
   while True:
    # TODO: THIS SHOULD PROBABLY BE THE SIZE OF THE STRUCT!
    data = conn.recv(RECV_BYTE_COUNT)
-   response = struct.pack("!i", 100) # '!' ensures Network Order (Big Endian)
+   response = struct.pack("!i", 60) # '!' ensures Network Order (Big Endian)
    conn.send(response)
