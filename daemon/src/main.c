@@ -142,7 +142,7 @@ int update_trust_score(int proc_info_fd, pid_t pid, uint16_t score){
     if (err)
         perror("Failed to update trust score map");
     else
-        printf("PID: %d, SCORE: %d\n", pid, score);
+        printf("[DEBUG]: PID: %d, SCORE: %d\n", pid, score);
     
     return err;
 }
@@ -366,7 +366,8 @@ int set_daemon_proc_metrics(pid_t pid, daemon_proc_map_val_t *metrics) {
         // We need fields 14 and 15. We skip the first 13 fields.
         if (fscanf(fp, "%*d %*s %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", 
             &utime, &stime) == 2) {
-            metrics->cpu = (utime + stime);
+            metrics->cpu_user = utime;
+            metrics->cpu_sys = stime;
         }
         fclose(fp);
     }
@@ -428,6 +429,8 @@ int run(struct env* e) {
 
     // pid_t target_pid = 17418;
     while (bpf_map_get_next_key(e->proc_info_map_fd, cur_key, &next_key) == 0) {
+        printf("[DEBUG] Processing PID %d\n", next_key);
+        printf("-----------------------------------------\n");
         // Get the value associated and remove the entry
         if (bpf_map_lookup_and_delete_elem(e->proc_info_map_fd, &next_key, &bpf_proc_info) == 0){
             // Get/Create entry with this pid in daemon map
@@ -448,8 +451,9 @@ int run(struct env* e) {
 
             // Communicate with the other engines
             print_proc_met(&proc_info);
-            printf("---------------------------\n");
+            printf("-----------------------------------------\n");
             talk_to_trust_and_sandbox(e, &proc_info);
+            printf("-----------------------------------------\n");
         }
 
         // Prepare for the next iteration: the current 'next_key' 
@@ -525,8 +529,8 @@ int main() {
     // Poll for events
     while (poll(my_env.timers, 2, -1) > 0){
         // Poll ringbuffer for events
-        if (my_env.timers[0].revents & POLLIN)
-            ring_buffer__consume(rb);
+        // if (my_env.timers[0].revents & POLLIN)
+        //     ring_buffer__consume(rb);
 
         // Communicate to the other engines
         if (my_env.timers[1].revents & POLLIN) {
@@ -535,7 +539,6 @@ int main() {
             // Clear timer
             uint64_t expirations;
             read(my_env.timers[1].fd, &expirations, sizeof(expirations));
-            exit(1);
         }
     }
 

@@ -7,10 +7,11 @@
 
 // Fields from the Daemon
 #define DAEMON_FIELDS(X) \
-    X(uint64_t, cpu, "%lu") \
+    X(uint64_t, cpu_user, "%lu") \
+    X(uint64_t, cpu_sys, "%lu") \
     X(uint64_t, mem, "%lu") \
     X(uint64_t, io_read, "%lu") \
-    X(uint64_t, io_write, "%lu") \
+    X(uint64_t, io_write, "%lu") 
 
 // Fields from eBPF
 #define BPF_FIELDS(X) \
@@ -39,7 +40,7 @@
 //TODO: These should somehow be easily accessible to python as well!
 int SUCCESS_CODE = 0;
 int FAIL_CODE = -1;
-int SEND_DATA_PERIOD = 1000; //Millis
+int SEND_DATA_PERIOD = 300; //Millis
 int RB_POLL_PERIOD = 100; //Millis
 int TRUST_PORT = 9301;
 int SANDBOX_PORT = 9303;

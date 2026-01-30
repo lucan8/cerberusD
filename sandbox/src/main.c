@@ -6,7 +6,7 @@
 #include <sys/types.h>
 #include "../../util/util.h"
 #include <sys/stat.h>
-
+#include <dirent.h>
 
 //BOTH THROTTLE AND UNTHROTTLE ARE BASED ON THE IDEEA OF KEEPING EACH PROCESS IN A SEPARATE CGROUP
 //A WAY BETTER IDEEA IS TO GROUP THEM BY PROCESS GROUP ID
@@ -62,18 +62,16 @@ int write_limits(const struct cgroup_limits* limits, char proc_cgroup[]){
     return SUCCESS_CODE;
 }
 
-// proc_group_path will be filled with the actual path of the cgroup
-// the directory will also be created (if it does not exist)
+// Creates directory for process in PARENT_CGROUP_PATH, populates arg proc_group_path with that path
+// And writes the pid in the cgroups.procs file
 int create_proc_cgroup(pid_t pid, char* proc_group_path){
     // Create a new dir for this process
-    char proc_cgroup[256];
-    sprintf(proc_cgroup, "%s/%d", PARENT_CGROUP_PATH, pid);
-    sprintf(proc_group_path, "%s/cgroup.procs", proc_cgroup);
+    sprintf(proc_group_path, "%s/%d", PARENT_CGROUP_PATH, pid);
 
-    int err = mkdir(proc_cgroup, 0755);
+    int err = mkdir(proc_group_path, 0755);
     if (err < 0){
         if (errno != EEXIST){
-            perror("create_proc_cgroup: mkdir on proc_cgroup");
+            perror("create_proc_cgroup: mkdir on proc_group_path");
             return FAIL_CODE;
         }
         else{
@@ -81,15 +79,19 @@ int create_proc_cgroup(pid_t pid, char* proc_group_path){
             return SUCCESS_CODE;
         }
     }
-    printf("Created %s successfully!\n", proc_cgroup);
+    printf("Created %s successfully!\n", proc_group_path);
 
-    int fd = open(proc_group_path, O_WRONLY);
+    char proc_group_file[256];
+    // Write pid in cgroups.procs
+    sprintf(proc_group_file, "%s/cgroup.procs", proc_group_path);
+
+    int fd = open(proc_group_file, O_WRONLY);
     if (fd < 0){
         perror("create_proc_cgroup: open cgroup.procs");
         return FAIL_CODE;
     }
      
-    printf("Opened %s successfully!\n", proc_group_path);
+    printf("Opened %s successfully!\n", proc_group_file);
     
     // Write the pid to cgroups.procs
     dprintf(fd, "%d", pid);
@@ -154,8 +156,10 @@ int throttle_process(pid_t pid) {
 }
 
 int unthrottle_process(int pid){
+    char cgroup_file[512];
+    sprintf(cgroup_file, "%s/cgroup.procs", ROOT_CGROUP_PATH);
     // Write pid to root cgroup
-    int fd = open(ROOT_CGROUP_PATH, O_WRONLY);
+    int fd = open(cgroup_file, O_WRONLY);
     if (fd < 0) {
         perror("Failed to open root cgroup.procs");
         return - 1;
@@ -209,6 +213,38 @@ int send_pid_for_filter(int sock_fd, pid_t pid){
     return resp;
 }
 
+// Calls unthrottle on all valid pid entries of root_dir
+int cleanup(char* root_dir){
+    DIR *dir = opendir(root_dir);
+    if (dir == NULL) {
+        perror("cleanup: opendir");
+        return FAIL_CODE;
+    }
+
+    struct dirent *entry;
+
+    while ((entry = readdir(dir)) != NULL) {
+        // Skip the current (.) and parent (..) directory entries
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+        char *endptr;
+        errno = 0; // To distinguish success/failure after call
+
+        // Convert string to long
+        long pid_long = strtol(entry->d_name, &endptr, 10);
+        if (errno == ERANGE || *endptr != '\0' || endptr == entry->d_name) 
+            continue; // Not a valid PID directory (e.g., "self", "net", "sys")
+        
+        pid_t pid = (pid_t)pid_long;
+        
+        unthrottle_process(pid);
+    }
+
+    closedir(dir);
+    return SUCCESS_CODE;
+}
+
 int main(){
     if (init_parent_cgroup() < 0)
         return FAIL_CODE;
@@ -246,4 +282,5 @@ int main(){
             printf("\n------------------------\n");
         }
     }
+    // cleanup(PARENT_CGROUP_PATH);
 }
