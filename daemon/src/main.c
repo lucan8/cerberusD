@@ -114,7 +114,7 @@ daemon_p_info_entry* get_daemon_p_info_entry(daemon_p_info_entry** p_info_map,
 // otherwise you are gonna get garbage for new entries
 int get_proc_map_val(int fd, pid_t pid, bpf_proc_map_val_t* out_val) {
     // Populate out_val
-    int err = bpf_map_lookup_elem(fd, &pid, &out_val);
+    int err = bpf_map_lookup_elem(fd, &pid, out_val);
 
     if (err) {
         if (errno == ENOENT) {  // Create new entry
