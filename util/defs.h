@@ -90,7 +90,6 @@ typedef struct proc_trust_score_t {
 typedef struct bpf_proc_map_val_t {
 #define AS_STRUCT(type, name, fmt) type name;
     BPF_FIELDS(AS_STRUCT)
-    uint16_t score;
 #undef AS_STRUCT
 } bpf_proc_map_val_t;
 
