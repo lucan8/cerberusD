@@ -1,12 +1,15 @@
 import numpy as np
-import socket, struct, os, time
-from collections import deque, defaultdict, Counter
+import socket
+import struct
+import os
+import time
+from collections import deque, defaultdict
 from sklearn.cluster import MiniBatchKMeans
 from sklearn.ensemble import IsolationForest
 from logger import *
 
-class FeatureNormalizer:
 
+class FeatureNormalizer:
     def __init__(self, features_count, alpha=0.01):
         self.features_count = features_count
         self.mean = np.zeros(features_count, dtype=np.float32)
@@ -23,11 +26,11 @@ class FeatureNormalizer:
 
         delta = x - self.mean
         self.mean += self.alpha * delta
-        self.var = (1 - self.alpha) * self.var + self.alpha * (delta ** 2)
+        self.var = (1 - self.alpha) * self.var + self.alpha * (delta**2)
 
     def normalize(self, x):
         return (x - self.mean) / (np.sqrt(self.var) + EPS)
-    
+
 
 def preprocess_features(features):
     x = features.copy()
@@ -35,8 +38,12 @@ def preprocess_features(features):
     # Log only the heavy-tailed fields
     LOG_INDICES = [
         2,  # mem
-        3, 4,  # io_read, io_write
-        14, 15, 16, 17  # tcp/udp byte counts
+        3,
+        4,  # io_read, io_write
+        14,
+        15,
+        16,
+        17,  # tcp/udp byte counts
     ]
 
     for i in LOG_INDICES:
@@ -46,7 +53,7 @@ def preprocess_features(features):
 
 
 # CONFIG
-PROCESS_TRAITS = 18           # 5 (Daemon) + 13 (BPF) = 18 traits. PID is excluded from features.
+PROCESS_TRAITS = 18  # 5 (Daemon) + 13 (BPF) = 18 traits. PID is excluded from features.
 EMA_ALPHA = 0.3
 EPS = 1e-6
 
@@ -57,22 +64,23 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9302
 RECV_BYTE_COUNT = 4096
 
-LOG_PATH = '../logs/anomaly_scores.txt'
+LOG_PATH = "../logs/anomaly_scores.txt"
 ANOMALY_THRESHOLD = 3
-LOG_AVG_SCORE_INTERVAL = 30 # seconds
+LOG_AVG_SCORE_INTERVAL = 30  # seconds
 
 # EMA - 2.5, IF - 0.7, 0 for debug purposes
 EMA_THRESHOLD = 2.5
-IF_THRESHOLD = 0.7 # technically takes values between 0-1, for scikit learns implementation its different TODO
+IF_THRESHOLD = 0.7  # technically takes values between 0-1, for scikit learns implementation its different TODO
 ESCALATION_COUNT = 3
-ESCALATION_WINDOW = 60 # seconds
+ESCALATION_WINDOW = 60  # seconds
+
 
 # EVENT STRUCT
 class Event:
     def __init__(self):
         self.pid = 0
         self.features = np.zeros(PROCESS_TRAITS, dtype=np.float32)
-        self.cmd = 'sigma'
+        self.cmd = "sigma"
 
     def from_bytes(self, data: bytes):
         # 19 unsigned long longs (uint64_t)
@@ -84,32 +92,29 @@ class Event:
 
         self.features = np.array(unpacked[:18], dtype=np.float32)
         return self
-    
-if __name__ == '__main__':
 
+
+if __name__ == "__main__":
     # EMA escalation tracking
-    ema_violations = defaultdict(deque)   # pid -> timestamps
+    ema_violations = defaultdict(deque)  # pid -> timestamps
     mid_suspicion_processes = set()
 
     # IF model
     iforest = IsolationForest(
-        n_estimators=50,
-        max_samples=128,
-        contamination="auto",
-        warm_start=True
+        n_estimators=50, max_samples="128", contamination="auto", warm_start=True
     )
 
     if_fit_buffer = []
     IF_BATCH = 64
 
-    logger = Logger(LOG_PATH, ANOMALY_THRESHOLD, EMA_THRESHOLD, IF_THRESHOLD, LOG_AVG_SCORE_INTERVAL)
+    logger = Logger(
+        LOG_PATH, ANOMALY_THRESHOLD, EMA_THRESHOLD, IF_THRESHOLD, LOG_AVG_SCORE_INTERVAL
+    )
     normalizer = FeatureNormalizer(PROCESS_TRAITS)
 
     # ONLINE KMEANS
     kmeans = MiniBatchKMeans(
-        n_clusters=N_CLUSTERS,
-        batch_size=KMEANS_BATCH,
-        random_state=0
+        n_clusters=N_CLUSTERS, batch_size=KMEANS_BATCH, random_state=0
     )
     kmeans_initialized = False
     cluster_fit_buffer = []
@@ -141,11 +146,11 @@ if __name__ == '__main__':
 
             now = time.time()
             # Preprocess and normalize received features
-            event = Event().from_bytes(data)        
+            event = Event().from_bytes(data)
             raw_x = preprocess_features(event.features)
             normalizer.update(raw_x)
-            x = normalizer.normalize(raw_x)        
-        
+            x = normalizer.normalize(raw_x)
+
             # Train KMeans incrementally
             cluster_fit_buffer.append(x)
             if len(cluster_fit_buffer) >= KMEANS_BATCH:
@@ -156,11 +161,11 @@ if __name__ == '__main__':
             if not kmeans_initialized:
                 conn.send(struct.pack("!f", 0.0))
                 continue
-        
-            # Cluster assignment        
+
+            # Cluster assignment
             cluster_id = int(kmeans.predict(x.reshape(1, -1))[0])
-            
-            # EMA update + scoring        
+
+            # EMA update + scoring
             if not cluster_initialized[cluster_id]:
                 cluster_ema[cluster_id] = x
                 cluster_dev[cluster_id] = np.ones(PROCESS_TRAITS)
@@ -177,19 +182,18 @@ if __name__ == '__main__':
                 cluster_ema[cluster_id] = ema_new
                 cluster_dev[cluster_id] = dev_new
 
-                EMA_score = float(np.mean(np.abs(delta) / (cluster_dev[cluster_id] + EPS)))
+                EMA_score = float(
+                    np.mean(np.abs(delta) / (cluster_dev[cluster_id] + EPS))
+                )
 
             # Log EMA score
-            logger.log_score(
-                'EMA',
-                event.pid,
-                event.cmd,
-                cluster_id,
-                EMA_score
-            )
+            logger.log_score("EMA", event.pid, event.cmd, cluster_id, EMA_score)
 
             # Upate suspicion level of process
-            while ema_violations[event.pid] and now - ema_violations[event.pid][0] > ESCALATION_WINDOW:
+            while (
+                ema_violations[event.pid]
+                and now - ema_violations[event.pid][0] > ESCALATION_WINDOW
+            ):
                 ema_violations[event.pid].popleft()
 
             if EMA_score >= EMA_THRESHOLD:
@@ -197,13 +201,19 @@ if __name__ == '__main__':
                 if len(ema_violations[event.pid]) >= ESCALATION_COUNT:
                     mid_suspicion_processes.add(event.pid)
 
-                    logger.log_debug(now=now, msg=f'Marked process pid - {event.pid} name - {event.cmd}')
+                    logger.log_debug(
+                        now=now,
+                        msg=f"Marked process pid - {event.pid} name - {event.cmd}",
+                    )
             else:
                 if event.pid in mid_suspicion_processes:
                     if len(ema_violations[event.pid]) == 0:
                         mid_suspicion_processes.remove(event.pid)
 
-                        logger.log_debug(now=now, msg=f'Unmarked process pid - {event.pid} name - {event.cmd}')
+                        logger.log_debug(
+                            now=now,
+                            msg=f"Unmarked process pid - {event.pid} name - {event.cmd}",
+                        )
 
             # Run IF if process is sus
             if event.pid in mid_suspicion_processes:
@@ -219,13 +229,7 @@ if __name__ == '__main__':
                     if_score = 0.0
 
                 # Log IF score
-                logger.log_score(
-                    'IF',
-                    event.pid,
-                    event.cmd,
-                    cluster_id,
-                    if_score
-                )
+                logger.log_score("IF", event.pid, event.cmd, cluster_id, if_score)
             else:
                 if_score = 0.0
 
@@ -233,11 +237,6 @@ if __name__ == '__main__':
             final_score = EMA_score + if_score
 
             # Log anomaly
-            logger.log_anomaly(
-                event.pid,
-                event.cmd,
-                cluster_id,
-                final_score
-            )
+            logger.log_anomaly(event.pid, event.cmd, cluster_id, final_score)
             # The final score is cast to int as that is the expected type of the daemon
             conn.send(struct.pack("!i", int(final_score)))
