@@ -38,12 +38,8 @@ def preprocess_features(features):
     # Log only the heavy-tailed fields
     LOG_INDICES = [
         2,  # mem
-        3,
-        4,  # io_read, io_write
-        14,
-        15,
-        16,
-        17,  # tcp/udp byte counts
+        3, 4,  # io_read, io_write
+        14, 15, 16, 17,  # tcp/udp byte counts
     ]
 
     for i in LOG_INDICES:
@@ -55,7 +51,7 @@ def preprocess_features(features):
 # CONFIG
 PROCESS_TRAITS = 18  # 5 (Daemon) + 13 (BPF) = 18 traits. PID is excluded from features.
 EMA_ALPHA = 0.3
-EPS = 1e-6
+EPS = 1e-2
 
 N_CLUSTERS = 10
 KMEANS_BATCH = 64
@@ -64,15 +60,19 @@ SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9302
 RECV_BYTE_COUNT = 4096
 
-LOG_PATH = "../logs/anomaly_scores.txt"
-ANOMALY_THRESHOLD = 3
-LOG_AVG_SCORE_INTERVAL = 30  # seconds
+LOG_PATH = '../logs/anomaly_scores.txt'
+ANOMALY_THRESHOLD = 2
+LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
 # EMA - 2.5, IF - 0.7, 0 for debug purposes
 EMA_THRESHOLD = 2.5
 IF_THRESHOLD = 0.7  # technically takes values between 0-1, for scikit learns implementation its different TODO
 ESCALATION_COUNT = 3
-ESCALATION_WINDOW = 60  # seconds
+ESCALATION_WINDOW = 30 # seconds
+
+RETRAIN_WINDOW = 30 # seconds
+retrain_samples = defaultdict(deque)
+last_retrain_time = defaultdict(int)
 
 
 # EVENT STRUCT
@@ -92,9 +92,25 @@ class Event:
 
         self.features = np.array(unpacked[:18], dtype=np.float32)
         return self
+    
+def setup_daemon_connection():
+    # Setup socket
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.bind((SOCK_HOST, SOCK_PORT))
+    sock.listen()
 
+    print("Waiting for connection...")
+    conn, addr = sock.accept()
+    print(f"Connected to {addr}")
 
-if __name__ == "__main__":
+    # Send PID to be ignored
+    conn.send(struct.pack("!i", os.getpid()))
+    conn.recv(RECV_BYTE_COUNT)
+
+    return conn
+    
+if __name__ == '__main__':
+
     # EMA escalation tracking
     ema_violations = defaultdict(deque)  # pid -> timestamps
     mid_suspicion_processes = set()
@@ -124,18 +140,7 @@ if __name__ == "__main__":
     cluster_dev = np.ones((N_CLUSTERS, PROCESS_TRAITS), dtype=np.float32)
     cluster_initialized = np.zeros(N_CLUSTERS, dtype=bool)
 
-    # Setup socket
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.bind((SOCK_HOST, SOCK_PORT))
-    sock.listen()
-
-    print("Waiting for connection...")
-    conn, addr = sock.accept()
-    print(f"Connected to {addr}")
-
-    # Send PID to be ignored
-    conn.send(struct.pack("!i", os.getpid()))
-    conn.recv(RECV_BYTE_COUNT)
+    conn = setup_daemon_connection()
 
     # MAIN LOOP
     with conn:
@@ -149,42 +154,29 @@ if __name__ == "__main__":
             event = Event().from_bytes(data)
             raw_x = preprocess_features(event.features)
             normalizer.update(raw_x)
-            x = normalizer.normalize(raw_x)
+            x = normalizer.normalize(raw_x)            
+        
+            # EMA-on-clusters scoring
+            if kmeans_initialized:
+                cluster_id = int(kmeans.predict(x.reshape(1, -1))[0])
 
-            # Train KMeans incrementally
-            cluster_fit_buffer.append(x)
-            if len(cluster_fit_buffer) >= KMEANS_BATCH:
-                kmeans.partial_fit(np.array(cluster_fit_buffer))
-                cluster_fit_buffer.clear()
-                kmeans_initialized = True
+                if not cluster_initialized[cluster_id]:
+                    cluster_ema[cluster_id] = x
+                    cluster_dev[cluster_id] = np.ones(PROCESS_TRAITS)
+                    cluster_initialized[cluster_id] = True
+                    EMA_score = 0.0
+                else:
+                    ema = cluster_ema[cluster_id]
+                    dev = cluster_dev[cluster_id]
 
-            if not kmeans_initialized:
-                conn.send(struct.pack("!f", 0.0))
-                continue
+                    delta = x - ema
+                    cluster_ema[cluster_id] = EMA_ALPHA * x + (1 - EMA_ALPHA) * ema
+                    cluster_dev[cluster_id] = EMA_ALPHA * np.abs(delta) + (1 - EMA_ALPHA) * dev
 
-            # Cluster assignment
-            cluster_id = int(kmeans.predict(x.reshape(1, -1))[0])
-
-            # EMA update + scoring
-            if not cluster_initialized[cluster_id]:
-                cluster_ema[cluster_id] = x
-                cluster_dev[cluster_id] = np.ones(PROCESS_TRAITS)
-                cluster_initialized[cluster_id] = True
-                EMA_score = 0.0
+                    EMA_score = float(np.mean(np.abs(delta) / (cluster_dev[cluster_id] + EPS)))
             else:
-                ema = cluster_ema[cluster_id]
-                dev = cluster_dev[cluster_id]
-
-                delta = x - ema
-                ema_new = EMA_ALPHA * x + (1 - EMA_ALPHA) * ema
-                dev_new = EMA_ALPHA * np.abs(delta) + (1 - EMA_ALPHA) * dev
-
-                cluster_ema[cluster_id] = ema_new
-                cluster_dev[cluster_id] = dev_new
-
-                EMA_score = float(
-                    np.mean(np.abs(delta) / (cluster_dev[cluster_id] + EPS))
-                )
+                EMA_score = 0.0
+                cluster_id = -1
 
             # Log EMA score
             logger.log_score("EMA", event.pid, event.cmd, cluster_id, EMA_score)
@@ -215,18 +207,42 @@ if __name__ == "__main__":
                             msg=f"Unmarked process pid - {event.pid} name - {event.cmd}",
                         )
 
-            # Run IF if process is sus
-            if event.pid in mid_suspicion_processes:
-                if_fit_buffer.append(x)
+            # Update rolling windows
+            retrain_samples[event.pid].append((now, x))            
 
-                if len(if_fit_buffer) >= IF_BATCH:
-                    iforest.fit(np.array(if_fit_buffer))
-                    if_fit_buffer.clear()
+            while retrain_samples[event.pid] and now - retrain_samples[event.pid][0][0] > RETRAIN_WINDOW:
+                retrain_samples[event.pid].popleft()            
 
+            # Aggregate retrain samples and retrain KMeans / IF
+            if now - last_retrain_time[event.pid] >= RETRAIN_WINDOW:
+                if len(retrain_samples[event.pid]) >= 5:  # safety: avoid tiny aggregates
+                    agg = np.mean([v for _, v in retrain_samples[event.pid]], axis=0)
+
+                    logger.log_debug(now, msg=f'Retraining using proc pid - {event.pid}')
+
+                    # --- KMeans update ---
+                    cluster_fit_buffer.append(agg)
+                    if len(cluster_fit_buffer) >= KMEANS_BATCH:
+                        kmeans.partial_fit(np.array(cluster_fit_buffer))
+                        cluster_fit_buffer.clear()
+                        kmeans_initialized = True
+
+                    # --- IF update ---
+                    if event.pid in mid_suspicion_processes:
+                        if_fit_buffer.append(agg)
+                        if len(if_fit_buffer) >= IF_BATCH:
+                            iforest.fit(np.array(if_fit_buffer))
+                            if_fit_buffer.clear()
+
+                last_retrain_time[event.pid] = now
+
+            # 6. IF scoring (only if suspicious)            
+            if_score = 0.0
+            if event.pid in mid_suspicion_processes and hasattr(iforest, "estimators_"):
                 if hasattr(iforest, "estimators_"):
                     if_score = -iforest.score_samples(x.reshape(1, -1))[0]
                 else:
-                    if_score = 0.0
+                    if_score = 0.0                                
 
                 # Log IF score
                 logger.log_score("IF", event.pid, event.cmd, cluster_id, if_score)

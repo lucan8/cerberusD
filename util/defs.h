@@ -43,7 +43,7 @@ const int SUCCESS_CODE = 0;
 const int FAIL_CODE = -1;
 
 // Periods
-const int SEND_DATA_PERIOD = 1000;  // Millis
+const int SEND_DATA_PERIOD = 5000;  // Millis
 const int RB_POLL_PERIOD = 100;    // Millis
 
 // Networking stuff
