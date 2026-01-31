@@ -12,6 +12,19 @@ restrictions to mitigate potential threats.
 
 ## Run locally
 
+If you have an older kernel version and use grub make sure to have the
+following `GRUB_CMDLINE_LINUX_DEFAULT`.
+
+`GRUB_CMDLINE_LINUX_DEFAULT="quiet splash lsm=landlock,lockdown,yama,integrity,apparmor,bpf"`
+
+It can be found at `/etc/default/grub` after that  run `sudo update-grub` and `reboot`.
+
+Also run the following check to make sure you have everyting setup and ready to go.
+
+- your kernel needs to have a `version >= 5.13` (check with `uname -r`)
+- it must have been compiled using `CONFIG_BPF_LSM=y` (check with `grep CONFIG_BPF_LSM /boot/config-$(uname -r)`)
+- it mush have been booted with the lsm parameter (check with `cat /sys/kernel/security/lsm`, it's output should contain `bpf`)
+
 ### Dependencies
 
 - make
@@ -29,15 +42,13 @@ restrictions to mitigate potential threats.
 On ArchLinux you can run
 `pacman -S --noconfirm make git clang gcc bpf clang llvm libbpf linux-headers lib32-glibc uthash`
 
+To run the whole project you need to execute the following commands from the root directory:
 
-To run the whole project you need to:
-
-1. Start the trust engine with `source .venv/bin/activate && cd trust && python3 load_cluster.py`
-2. Start the sandbox engine with `cd sandbox && make run && sudo ./main.o`
-3. Set-up the monitor bpf hooks with `cd monitor && sudo make load`
-4. Start the main daemon with cd daemon && make run && sudo ./main.o
-
-Each of the above (except 3) need be in a separate shell.
+1. `make build`
+2. `sudo make load-monitor`
+3. `sudo make run-cluster` in a different shell
+4. `sudo make run-sandbox` in a different shell
+5. `sudo make run-daemon` in a different shell
 
 # Software Design Document
 
