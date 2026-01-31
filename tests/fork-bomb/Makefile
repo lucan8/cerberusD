@@ -3,7 +3,7 @@ BUILD_DIR   := ./build
 BIN_DIR     := ./bin
 
 CC          := clang
-CFLAGS      := -g -Wall -Wextra -O2
+CFLAGS      := -g -Wall -Wextra -O2 -std=gnu23
 CPPFLAGS    := -MMD -MP # For dependency tracking
 
 TEST_SRCS    := $(shell find $(SRC_DIRS) -name "*.c")

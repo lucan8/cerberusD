@@ -98,17 +98,15 @@ void print_procs() {
         return;
     }
 
-    printf("%-10s %-15s %-15s %-20s\n", "PID", "Anomaly Score", "Layer", "Command");
+    printf("%-10s %-15s %-15s %-20s\n", "PID", "Anomaly Score", "Layer",
+           "Command");
     printf("------------------------------------------------------------\n");
 
     const uint8_t layer1_thr = 70;
     for (size_t i = 0; i < proc_count; i++) {
         if (procs[i].trust_score > layer1_thr) {
-            printf("%-10d %-15d %-15s %-20.20s...\n", 
-                   procs[i].pid, 
-                   procs[i].trust_score, 
-                   "[Layer 1]", 
-                   procs[i].cmd);
+            printf("%-10d %-15d %-15s %-20.20s...\n", procs[i].pid,
+                   procs[i].trust_score, "[Layer 1]", procs[i].cmd);
         }
     }
 
@@ -116,8 +114,43 @@ void print_procs() {
     close(sock_fd);
 }
 
-// TODO:
-void rescue_proc(uint32_t pid) { printf("TODO\n"); }
+void rescue_proc(uint32_t pid) {
+    int sock_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock_fd < 0) {
+        perror("Socket creation failed");
+        return;
+    }
+
+    struct sockaddr_in serv_addr;
+    serv_addr.sin_family = AF_INET;
+    serv_addr.sin_port = htons(CLI_PORT);
+
+    if (inet_pton(AF_INET, COMM_ADDR, &serv_addr.sin_addr) <= 0) {
+        perror("Invalid address / Address not supported");
+        close(sock_fd);
+        return;
+    }
+
+    if (connect(sock_fd, (struct sockaddr *)&serv_addr, sizeof(serv_addr)) <
+        0) {
+        perror("Connection Failed. Is cerberusd running?");
+        close(sock_fd);
+        return;
+    }
+
+    cli_query_t query;
+    query.cmd = CLI_UNSANDBOX;
+    query.pid = pid;
+
+    if (send(sock_fd, &query, sizeof(query), 0) < 0) {
+        perror("Failed to send rescue command");
+        close(sock_fd);
+        return;
+    }
+
+    printf("[INFO] Sent rescue request for PID: %d\n", pid);
+    close(sock_fd);
+}
 
 int main(int argc, char *argv[]) {
     if (argc < 2) {

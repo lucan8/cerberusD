@@ -32,7 +32,6 @@ struct {
     __type(value, uint8_t);  // Dummy value
 } ignored_pids SEC(".maps");
 
-
 // Define a map for process resource usage
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
@@ -48,7 +47,6 @@ struct {
     __type(key, pid_t);
     __type(value, uint16_t);
 } trust_scores SEC(".maps");
-
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 

@@ -6,7 +6,7 @@ BIN_DIR     := ./bin
 CXX         := clang
 CC          := clang
 
-CFLAGS      := -g -Wall -Wextra -O2
+CFLAGS      := -g -Wall -Wextra -O2 -std=gnu23
 CXXFLAGS    := -g -Wall -Wextra -O2 -std=c++17
 LDFLAGS     := -L/usr/local/lib
 LDLIBS      :=

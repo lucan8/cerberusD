@@ -2,11 +2,14 @@ SUBDIRS := monitor daemon sandbox
 
 .PHONY: clean $(SUBDIRS) build check-format format tidy load-monitor run-cluster run-sandbox run-daemon
 
+build:
+	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir build || exit 1; done
+
 load-monitor:
 	cd monitor && make load
 
 run-cluster:
-	cd trust && uv run python3 train_cluster.py && uv run python3 load_cluster.py
+	cd trust && uv run python3 main.py
 
 run-cli:
 	cd cli && make run
@@ -16,9 +19,6 @@ run-sandbox:
 
 run-daemon:
 	cd daemon && make run
-
-build:
-	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir build || exit 1; done
 
 check-format:
 	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir format || exit 1; done
