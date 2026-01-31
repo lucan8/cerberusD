@@ -202,13 +202,13 @@ int handle_ev_exec(env_t* env, proc_event_t* data) {
 
 int handle_ev_exit(env_t* env, proc_event_t* data) {
     daemon_p_info_entry *entry;
-    HASH_FIND_INT(env->p_info_map, data->pid, entry);
+    HASH_FIND_INT(env->p_info_map, &(data->pid), entry);
     if (entry) {
         HASH_DEL(env->p_info_map, entry);
         free(entry);
     }
-    bpf_map_delete_elem(env->proc_info_map_fd, data->pid);
-    bpf_map_delete_elem(env->trust_score_map_fd, data->pid);
+    bpf_map_delete_elem(env->proc_info_map_fd, &(data->pid));
+    bpf_map_delete_elem(env->trust_score_map_fd, &(data->pid));
     return SUCCESS_CODE;
 }
 int handle_event(void* ctx, void* data, size_t data_sz) {
