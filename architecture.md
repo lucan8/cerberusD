@@ -72,3 +72,17 @@ The current version includes most of the features described in the initial visio
 - From an architectural point of view, the initial daemon has seen part of its functionality delegated to a separate entity - the monitor. After implementing eBPF into our pipeline for metric collection, we noticed the need to split the daemon into 2 parts, one running in user space and another in kernel space.
 
 - New features include a CLI to allow the user to more easily interact with the sandbox: they can now see and decide to unthrottle any anomalous processes found by our scoring engine.
+
+## 6. Helpful diagrams
+
+# System Diagram
+
+![System Diagram](diagrams/system_context.drawio.png)
+
+# Container Diagram
+
+![Container Diagram](diagrams/container_diagram.drawio.png)
+
+# Component Diagram
+
+![Component Diagram](diagrams/component_diagram.drawio.png)
