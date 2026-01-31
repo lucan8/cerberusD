@@ -96,7 +96,7 @@ struct {
 // Define a map for process resource usage
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 10240);
+    __uint(max_entries, 2000);
     __type(key, pid_t);
     __type(value, bpf_proc_map_val_t);
 } proc_info SEC(".maps");
@@ -104,7 +104,7 @@ struct {
 // Define a map for process trust scores
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 10240);
+    __uint(max_entries, 2000);
     __type(key, pid_t);
     __type(value, uint16_t);
 } trust_scores SEC(".maps");

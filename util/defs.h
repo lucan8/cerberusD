@@ -2,9 +2,8 @@
 
 #include <endian.h>
 #include <stdint.h>
+#include <stdio.h>
 #include "syscalls_number.h"
-
-// #define _POSIX_C_SOURCE 199309L // For CLOCK_MONOTONIC
 
 // Fields from the Daemon
 #define DAEMON_FIELDS(X)         \
@@ -39,18 +38,26 @@
 #endif
 
 // TODO: These should somehow be easily accessible to python as well!
-int SUCCESS_CODE = 0;
-int FAIL_CODE = -1;
-int SEND_DATA_PERIOD = 1000;  // Millis
-int RB_POLL_PERIOD = 100;    // Millis
-int TRUST_PORT = 9302;
-int SANDBOX_PORT = 9304;
-int CLI_PORT = 9305;
-char COMM_ADDR[] = "127.0.0.1";
+// Error codes
+const int SUCCESS_CODE = 0;
+const int FAIL_CODE = -1;
 
-char PARENT_CGROUP_PATH[] = "/sys/fs/cgroup/sandbox_jail";
-char ROOT_CGROUP_PATH[] = "/sys/fs/cgroup";
-char SENS_FILES_PATH[] = "../resources/sensitive_files.txt";
+// Periods
+const int SEND_DATA_PERIOD = 1000;  // Millis
+const int RB_POLL_PERIOD = 100;    // Millis
+
+// Networking stuff
+const int TRUST_PORT = 9302;
+const int SANDBOX_PORT = 9304;
+const int CLI_PORT = 9305;
+const char COMM_ADDR[] = "127.0.0.1";
+
+// Cgroup stuff
+const char PARENT_CGROUP_PATH[] = "/sys/fs/cgroup/sandbox_jail";
+const char ROOT_CGROUP_PATH[] = "/sys/fs/cgroup";
+const char SENS_FILES_PATH[] = "../resources/sensitive_files.txt";
+
+const size_t MAX_PROC_CMD_SIZE = 128;
 
 typedef enum cli_command{
     CLI_GET_SANDBOXED = 1,
@@ -95,9 +102,15 @@ typedef struct proc_trust_score_t {
 
 typedef struct cli_proc_info_t{
     pid_t pid;
-    char cmd[128];
+    char cmd[MAX_PROC_CMD_SIZE];
     uint16_t trust_score;
-};
+} cli_proc_info_t;
+
+// The ordering of the fiels matter!
+typedef struct vector_cli_proc_info_t{
+    size_t size;
+    cli_proc_info_t* data;
+} vector_cli_proc_info_t;
 
 // This is the struct that will be used for all cli responses
 // Even though for the query command only cmd will have a value

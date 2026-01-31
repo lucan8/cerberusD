@@ -33,7 +33,6 @@ void print_addr_unpacked(uint32_t ip, uint16_t port) {
 int init_server(const char* host, int port){
     int server_fd;
     struct sockaddr_in address;
-    int addrlen = sizeof(address);
 
     server_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd < 0) {
@@ -151,6 +150,14 @@ uint32_t get_value_from_file(const char* path, const char* key) {
     return val;
 }
 
+
+// Free memory, invalidate pointer set size to 0
+void cleanup_cli_vec(vector_cli_proc_info_t* vec){
+    free(vec->data);
+    vec->data = NULL;
+    vec->size = 0;
+}
+
 // TODO: THIS SET OF FUNCTIONS WOULD BENEFIT FROM SOME KIND OF MACRO
 struct proc_trust_score_t ts_entry_from_net(
     const struct proc_trust_score_t* net_entry) {
@@ -220,4 +227,8 @@ void print_proc_met(const proc_info_t* p) {
     BPF_FIELDS(PRINT)
 #undef PRINT
     printf("\n");
+}
+
+void print_cli_proc_info(const cli_proc_info_t* p) {
+    printf("[DEBUG]: PID: %d, CMD: %s, SCORE: %u\n", p->pid, p->cmd, p->trust_score);
 }

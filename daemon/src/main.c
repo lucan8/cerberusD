@@ -1,6 +1,7 @@
 #include <arpa/inet.h>
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
+#include <linux/bpf.h>
 #include <dirent.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -13,6 +14,7 @@
 #include "main.skel.h"
 #include "uthash.h"
 #include <pthread.h>
+#include <sys/uio.h>
 
 // TODO: Add ocasional pid clean-up, this needs to be done for the hashmap and
 // cgroups!
@@ -410,16 +412,129 @@ int run(env* e) {
     return SUCCESS_CODE;
 }
 
-//TODO
-int get_proc_cmd(pid_t pid){
+// Gets the map's number of max entries
+uint32_t get_max_entries_by_fd(int map_fd) {
+    struct bpf_map_info info = {};
+    uint32_t info_len = sizeof(info);
 
+    // Query the kernel for metadata about the object behind this FD
+    int err = bpf_obj_get_info_by_fd(map_fd, &info, &info_len);
+    if (err) {
+        perror("[WARN]: get_max_entries_by_fd: bpf_obj_get_info_by_fd");
+        return 0;
+    }
+
+    return info.max_entries;
 }
 
-int handle_get_sandboxed(int conn_fd){
+// Reads up to "len" bytes from /proc/[pid]/cmdline into "buf"
+// On failure, buf remains unchanged and FAIL_CODE is returned
+int get_proc_cmd(pid_t pid, char* buf, size_t len){
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
+    
+    FILE *f = fopen(path, "r");
+    if (f) {
+        size_t n = fread(buf, 1, len - 1, f);
+        if (n > 0) {
+            buf[n] = '\0';
+            // cmdline separates args with \0; replace them with spaces for readability
+            for(size_t i=0; i<n-1; i++)
+                if(buf[i] == '\0')
+                    buf[i] = ' ';
+        }
+        fclose(f);
+    }
+    else{
+        buf[0] = '\0';
+        perror("[WARN]: get_proc_cmd: fopen");
+        return FAIL_CODE;
+    }
 
-
+    return SUCCESS_CODE;
 }
 
+// Send buffer via socket_fd
+int send_batch_vectored_cli(int socket_fd, vector_cli_proc_info_t* buffer) {
+    const char vec_count = 2;
+
+    // Define the "vectors"
+    struct iovec iov[vec_count];
+
+    // Header (only contains the number of elements)
+    iov[0].iov_base = &buffer->size;
+    iov[0].iov_len = sizeof(buffer->size);
+
+    // The payload (the actual array of cli_proc_info_t)
+    iov[1].iov_base = buffer->data;
+    iov[1].iov_len = buffer->size * sizeof(cli_proc_info_t);
+
+    // Send both in one syscall
+    ssize_t n = writev(socket_fd, iov, vec_count);
+
+    if (n < 0){
+        perror("send_batch_vectored: writev failed");
+        return FAIL_CODE;
+    }
+
+    return SUCCESS_CODE;
+}
+
+// Iterates over the trust score map and stores each entry in an dynamically allocated buffer (with extra info for cli)
+// The returned buffer is the caller's responsability to free
+vector_cli_proc_info_t get_cli_proc_info_vec(int trust_score_map_fd){
+    // Get max entries for the map
+    uint32_t max_entries = get_max_entries_by_fd(trust_score_map_fd);
+
+    // Set default value if it failed
+    if (max_entries == 0)
+        max_entries = 2000;
+
+    // Vector with all information about procs that will be sent to cli
+    vector_cli_proc_info_t buffer = {.size=0, .data=malloc(sizeof(cli_proc_info_t) * max_entries)};
+
+    if (buffer.data == NULL){
+        perror("get_cli_proc_info_vec: malloc");
+        return buffer;
+    }
+
+    // Needed to iterate over map 
+    pid_t lookup_key, next_key;
+    void* cur_key = NULL;
+
+    uint16_t trust_score;
+
+    // Iterate over each element and "add" it to the array
+    while (bpf_map_get_next_key(trust_score_map_fd, cur_key, &next_key) == 0) {
+        if (bpf_map_lookup_elem(trust_score_map_fd, &next_key, &trust_score) == 0) {
+            cli_proc_info_t cli_proc_info = {.trust_score=trust_score, .pid=next_key};
+            get_proc_cmd(next_key, cli_proc_info.cmd, MAX_PROC_CMD_SIZE);
+            buffer.data[buffer.size++] = cli_proc_info;
+
+            // print_cli_proc_info(&cli_proc_info);
+            // printf("-------------------------------\n");
+        }
+        lookup_key = next_key;
+        cur_key = &lookup_key;
+    }
+
+    if (errno != ENOENT) {
+        fprintf(stderr, "get_cli_proc_info_vec: Error iterating map: %s\n", strerror(errno));
+    }
+
+    return buffer;
+}
+
+// Reads the trust_score bpf map and sends the "sandboxed" processes to the the cli
+int handle_get_sandboxed(int trust_score_map_fd, int conn_fd){
+    vector_cli_proc_info_t buffer = get_cli_proc_info_vec(trust_score_map_fd);
+    int err = send_batch_vectored_cli(conn_fd, &buffer);
+
+    cleanup_cli_vec(&buffer);
+    return err;
+}
+
+// TODO
 int handle_unsandbox(int conn_fd, pid_t pid){
 
 }
@@ -455,7 +570,7 @@ int handle_cli_queries(void* args){
         // Interpret query
         switch (cli_query.cmd){
             case CLI_GET_SANDBOXED:
-                handle_get_sandboxed(conn_fd);
+                handle_get_sandboxed(e->trust_score_map_fd, conn_fd);
                 break;
             case CLI_UNSANDBOX:
                 handle_unsandbox(conn_fd, cli_query.pid);
@@ -529,6 +644,7 @@ int main() {
             // Clear timer
             uint64_t expirations;
             read(my_env.timers[1].fd, &expirations, sizeof(expirations));
+            break;
         }
     }
 
