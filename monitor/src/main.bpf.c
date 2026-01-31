@@ -331,6 +331,30 @@ int handle_new_task(struct trace_event_raw_task_newtask *ctx) {
     return 0;
 }
 
+SEC("tp/sched/sched_process_exit")
+int handle_exit(struct trace_event_raw_task_newtask *ctx) {
+    u32 parent_pid = bpf_get_current_pid_tgid() >> 32;
+    u32 child_pid = ctx->pid;
+
+    // Ignore our and kernel pids
+    if (bpf_map_lookup_elem(&ignored_pids, &parent_pid)) return 0;
+
+    // Update counters
+    bpf_proc_map_val_t *value = get_proc_map_val(parent_pid);
+    if (!value) return 0;
+
+    // Allocate ringbuffer
+    proc_event_t *e = bpf_ringbuf_reserve(&rb, sizeof(*e), 0);
+    if (!e) return 0;
+
+    // Differentiate between threads and processes
+    e->pid = parent_pid;
+    e->id = SYSCALL_EXIT;
+
+    bpf_ringbuf_submit(e, 0);
+    return 0;
+}
+
 SEC("lsm/bprm_check_security")
 int BPF_PROG(trace_bprm_check, struct linux_binprm *bprm) {
     uint32_t pid = bpf_get_current_pid_tgid() >> 32;
