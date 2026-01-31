@@ -200,7 +200,7 @@ int handle_ev_exec(env_t* env, proc_event_t* data) {
     return SUCCESS_CODE;
 }
 
-int handle_ev_exit(struct env* env, proc_event_t* data) {
+int handle_ev_exit(env_t* env, proc_event_t* data) {
     daemon_p_info_entry *entry;
     HASH_FIND_INT(env->p_info_map, data->pid, entry);
     if (entry) {
