@@ -54,7 +54,6 @@ EMA_ALPHA = 0.3
 EPS = 1e-2
 
 N_CLUSTERS = 10
-KMEANS_BATCH = 64
 
 SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9302
@@ -65,14 +64,13 @@ ANOMALY_THRESHOLD = 2
 LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
 # EMA - 2.5, IF - 0.7, 0 for debug purposes
-EMA_THRESHOLD = 2.5
-IF_THRESHOLD = 0.7  # technically takes values between 0-1, for scikit learns implementation its different TODO
+EMA_THRESHOLD = 0
+IF_THRESHOLD = 0  # technically takes values between 0-1, for scikit learns implementation its different TODO
 ESCALATION_COUNT = 3
 ESCALATION_WINDOW = 30 # seconds
 
-RETRAIN_WINDOW = 30 # seconds
+RETRAIN_WINDOW = 30 # seconds 
 retrain_samples = defaultdict(deque)
-last_retrain_time = defaultdict(int)
 
 
 # EVENT STRUCT
@@ -84,7 +82,7 @@ class Event:
 
     def from_bytes(self, data: bytes):
         # 19 unsigned long longs (uint64_t)
-        fmt = "=" + "Q" * 19
+        fmt = "!" + "Q" * 19
         unpacked = struct.unpack(fmt, data)
 
         # PID is last
@@ -115,12 +113,9 @@ if __name__ == '__main__':
     ema_violations = defaultdict(deque)  # pid -> timestamps
     mid_suspicion_processes = set()
 
-    # IF model
-    iforest = IsolationForest(
-        n_estimators=50, max_samples="128", contamination="auto", warm_start=True
-    )
-
-    if_fit_buffer = []
+    # IF model - initially not set
+    iforest = None
+    
     IF_BATCH = 64
 
     logger = Logger(
@@ -130,7 +125,7 @@ if __name__ == '__main__':
 
     # ONLINE KMEANS
     kmeans = MiniBatchKMeans(
-        n_clusters=N_CLUSTERS, batch_size=KMEANS_BATCH, random_state=0
+        n_clusters=N_CLUSTERS, random_state=0
     )
     kmeans_initialized = False
     cluster_fit_buffer = []
@@ -142,6 +137,9 @@ if __name__ == '__main__':
 
     conn = setup_daemon_connection()
 
+    # Start tracking time for retraining
+    last_retrain_time = time.time()
+
     # MAIN LOOP
     with conn:
         while True:
@@ -149,9 +147,16 @@ if __name__ == '__main__':
             if not data:
                 break
 
+            # print(f'Received {len(data)} bytes')
+            # print(f'First 64 bytes {data[:64].hex()}')
+
             now = time.time()
             # Preprocess and normalize received features
             event = Event().from_bytes(data)
+
+            # print(f'PID {event.pid}')
+            # print(f'Features {event.features}')
+
             raw_x = preprocess_features(event.features)
             normalizer.update(raw_x)
             x = normalizer.normalize(raw_x)            
@@ -210,31 +215,35 @@ if __name__ == '__main__':
             # Update rolling windows
             retrain_samples[event.pid].append((now, x))            
 
-            while retrain_samples[event.pid] and now - retrain_samples[event.pid][0][0] > RETRAIN_WINDOW:
-                retrain_samples[event.pid].popleft()            
+            # Aggregate the retrain samples per process and retrain KMeans / IF
+            if now - last_retrain_time >= RETRAIN_WINDOW:                
+                aggregates = []
 
-            # Aggregate retrain samples and retrain KMeans / IF
-            if now - last_retrain_time[event.pid] >= RETRAIN_WINDOW:
-                if len(retrain_samples[event.pid]) >= 5:  # safety: avoid tiny aggregates
-                    agg = np.mean([v for _, v in retrain_samples[event.pid]], axis=0)
+                for pid, samples in retrain_samples.items():                    
+                    agg = np.mean([v for _, v in samples], axis=0)
+                    aggregates.append(agg)                
+                
+                print(len(aggregates))
 
-                    logger.log_debug(now, msg=f'Retraining using proc pid - {event.pid}')
+                logger.log_debug(now, msg=f'Retraining...')
 
-                    # --- KMeans update ---
-                    cluster_fit_buffer.append(agg)
-                    if len(cluster_fit_buffer) >= KMEANS_BATCH:
-                        kmeans.partial_fit(np.array(cluster_fit_buffer))
-                        cluster_fit_buffer.clear()
-                        kmeans_initialized = True
+                if len(aggregates) > 0:
+                    aggregates = np.array(aggregates)
 
-                    # --- IF update ---
-                    if event.pid in mid_suspicion_processes:
-                        if_fit_buffer.append(agg)
-                        if len(if_fit_buffer) >= IF_BATCH:
-                            iforest.fit(np.array(if_fit_buffer))
-                            if_fit_buffer.clear()
+                    kmeans.partial_fit(aggregates)                    
+                    kmeans_initialized = True
 
-                last_retrain_time[event.pid] = now
+                    # We recreate or re-fit the model entirely to prevent memory bloat.
+                    iforest = IsolationForest(
+                        n_estimators=50, 
+                        max_samples=min(len(aggregates), 128), # max_samples cannot exceed n_samples
+                        contamination="auto",
+                        random_state=0
+                    )
+                    iforest.fit(aggregates)
+
+                retrain_samples.clear()
+                last_retrain_time = now
 
             # 6. IF scoring (only if suspicious)            
             if_score = 0.0
