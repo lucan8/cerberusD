@@ -62,8 +62,8 @@ ANOMALY_THRESHOLD = 3
 LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
 # EMA - 2.5, IF - 0.7, 0 for debug purposes
-EMA_THRESHOLD = 0
-IF_THRESHOLD = 0 # technically takes values between 0-1, for scikit learns implementation its different TODO
+EMA_THRESHOLD = 2.5
+IF_THRESHOLD = 0.7 # technically takes values between 0-1, for scikit learns implementation its different TODO
 ESCALATION_COUNT = 3
 ESCALATION_WINDOW = 60 # seconds
 
@@ -237,4 +237,5 @@ with conn:
             cluster_id,
             final_score
         )
-        conn.send(struct.pack("!f", final_score))
+        # The final score is cast to int as that is the expected type of the daemon
+        conn.send(struct.pack("!i", int(final_score)))
