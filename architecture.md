@@ -63,3 +63,48 @@ By separating them via the Daemon, a crash in the Evaluator does not compromise 
 - Concurrency Management: The Daemon serializes state updates, preventing race
 conditions where the CLI might read the status of a process while the Sandbox is
 in the middle of restricting it.
+
+## 5. Non-Functional Requirements & Architectural Solutions
+### 1. Portability & Compatibility
+
+Requirement: The system must be deployable across different Linux distributions,
+provided they meet a minimum kernel version requirement (supporting eBPF),
+without requiring recompilation of source code on the target machine.
+
+Architectural Solution:
+eBPF: We utilize modern eBPF library features (like libbpf) which allow
+the kernel probes to be portable across different kernel versions.
+The Monitor component abstracts kernel structure offsets, ensuring the application
+works on Ubuntu, Fedora, or Arch as long as the kernel supports the necessary BPF hooks.
+
+### 2. Latency (Reaction Time)
+
+Requirement: The system must detect and act upon a malicious process within 300
+ms of the anomaly threshold being crossed.
+
+Architectural Solution:
+High-Performance IPC: The communication between the Monitor (Kernel) and
+Daemon (User Space) uses eBPF Ring Buffers, which are significantly faster than
+standard pipes or sockets.
+
+In-Memory Processing: The Trust Score Evaluator maintains the "clustering model" in memory.
+It does not need to query a disk-based database to calculate a score, allowing
+for near-instantaneous inference times to meet the 300ms deadline.
+
+### 3. Resource Efficiency (CPU Budget)
+
+Requirement: The entire CerberusD suite must not exceed X% of total CPU usage (typically < 2-5%)
+to avoid impacting the performance of the user's workload.
+
+Architectural Solution:
+Event Filtering in Kernel: The Monitor (eBPF) applies early filtering.
+It does not forward every syscall to the Daemon; it only forwards relevant aggregation
+counters or specific security-sensitive events. This drastically reduces the context
+switching and serialization cost, keeping CPU usage low.
+
+### 4. Accuracy
+
+Graduated Response (The Sandbox): The architecture supports "soft enforcement."
+Instead of immediately killing a process (binary decision), the Sandbox uses
+Linux Cgroups to apply partial restrictions (throttling) first.
+This mitigates the impact if a normal process is accidentally flagged (fail-safe design).
