@@ -19,8 +19,7 @@ metadata without disrupting the target application's execution flow.
 and instructions from the Evaluator to the Sandbox.
 
 - The Trust Score Evaluator (Analysis Engine): A logic component that consumes
-telemetry streams. It utilizes clustering algorithms to calculate a dynamic anomaly
-score based on syscall frequency and arguments.
+telemetry streams. It utilizes an ensemble, including a clustering algorithm and an isolation forest, to calculate dynamic anomaly scores in an unsupervised manner, based on syscall frequency and other metrics.
 
 - The Sandbox (Enforcement Engine): A policy enforcer that dynamically adjusts
 process privileges. It applies graduated restrictions (e.g., reducing capabilities, limiting filesystem access)
@@ -63,3 +62,27 @@ By separating them via the Daemon, a crash in the Evaluator does not compromise 
 - Concurrency Management: The Daemon serializes state updates, preventing race
 conditions where the CLI might read the status of a process while the Sandbox is
 in the middle of restricting it.
+
+## 5. Final Product vs Initial Vision
+
+The current version includes most of the features described in the initial vision of the project, as well as mostly the same architecture. Here are the main differences:
+
+- Due to time constraints, we decided to use kernel cgroups instead of adding a layer of virtualization between anomalous processes and the OS, as described initially. This only allows for limiting resources of the process like CPU and memory, not complete isolation.
+
+- From an architectural point of view, the initial daemon has seen part of its functionality delegated to a separate entity - the monitor. After implementing eBPF into our pipeline for metric collection, we noticed the need to split the daemon into 2 parts, one running in user space and another in kernel space.
+
+- New features include a CLI to allow the user to more easily interact with the sandbox: they can now see and decide to unthrottle any anomalous processes found by our scoring engine.
+
+## 6. Helpful diagrams
+
+# System Diagram
+
+![System Diagram](diagrams/system_context.drawio.png)
+
+# Container Diagram
+
+![Container Diagram](diagrams/container_diagram.drawio.png)
+
+# Component Diagram
+
+![Component Diagram](diagrams/component_diagram.drawio.png)
