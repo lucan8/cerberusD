@@ -32,27 +32,21 @@ struct {
     __type(value, uint8_t);  // Dummy value
 } ignored_pids SEC(".maps");
 
-// Sensitive paths trie
-// struct path_key {
-//     __u32 prefixlen;      // Depth of the match in bits
-//     char path[256];       // The string path
-// };
-
-// struct {
-//     __uint(type, BPF_MAP_TYPE_LPM_TRIE);
-//     __uint(max_entries, 1024);
-//     __type(key, struct path_key);
-//     __type(value, __u32);
-//     __uint(map_flags, BPF_F_NO_PREALLOC); // Required for LPM Trie
-// } secure_paths SEC(".maps");
-
-// Define a map for process information (like network usage/sec and trust score)
+// Define a map for process resource usage
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 10240);
+    __uint(max_entries, 2000);
     __type(key, pid_t);
     __type(value, bpf_proc_map_val_t);
 } proc_info SEC(".maps");
+
+// Define a map for process trust scores
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 2000);
+    __type(key, pid_t);
+    __type(value, uint16_t);
+} trust_scores SEC(".maps");
 
 char LICENSE[] SEC("license") = "Dual BSD/GPL";
 

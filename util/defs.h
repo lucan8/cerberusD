@@ -4,8 +4,6 @@
 
 #include "syscalls_number.h"
 
-// #define _POSIX_C_SOURCE 199309L // For CLOCK_MONOTONIC
-
 // Fields from the Daemon
 #define DAEMON_FIELDS(X)         \
     X(uint64_t, cpu_user, "%lu") \
@@ -39,17 +37,31 @@
 #endif
 
 // TODO: These should somehow be easily accessible to python as well!
-int SUCCESS_CODE = 0;
-int FAIL_CODE = -1;
-int SEND_DATA_PERIOD = 1000;  // Millis
-int RB_POLL_PERIOD = 100;    // Millis
-int TRUST_PORT = 9302;
-int SANDBOX_PORT = 9304;
-char COMM_ADDR[] = "127.0.0.1";
+// Error codes
+const int SUCCESS_CODE = 0;
+const int FAIL_CODE = -1;
 
-char PARENT_CGROUP_PATH[] = "/sys/fs/cgroup/sandbox_jail";
-char ROOT_CGROUP_PATH[] = "/sys/fs/cgroup";
-char SENS_FILES_PATH[] = "../resources/sensitive_files.txt";
+// Periods
+const int SEND_DATA_PERIOD_MS = 1000;
+const int RB_POLL_PERIOD_MS = 100;
+
+// Networking stuff
+const int TRUST_PORT = 9302;
+const int SANDBOX_PORT = 9304;
+const int CLI_PORT = 9305;
+const char COMM_ADDR[] = "127.0.0.1";
+
+// Cgroup stuff
+const char PARENT_CGROUP_PATH[] = "/sys/fs/cgroup/sandbox_jail";
+const char ROOT_CGROUP_PATH[] = "/sys/fs/cgroup";
+const char SENS_FILES_PATH[] = "../resources/sensitive_files.txt";
+
+const size_t MAX_PROC_CMD_SIZE = 128;
+
+typedef enum CLICommand {
+    CLI_GET_SANDBOXED = 1,
+    CLI_UNSANDBOX = 2
+} CLICommand;
 
 typedef int pid_t;
 
@@ -87,10 +99,28 @@ typedef struct proc_trust_score_t {
     uint16_t score;
 } proc_trust_score_t;
 
+typedef struct cli_proc_info_t {
+    pid_t pid;
+    char cmd[MAX_PROC_CMD_SIZE];
+    uint16_t trust_score;
+} cli_proc_info_t;
+
+// The ordering of the fiels matter!
+typedef struct vector_cli_proc_info_t {
+    size_t size;
+    cli_proc_info_t* data;
+} vector_cli_proc_info_t;
+
+// This is the struct that will be used for all cli responses
+// Even though for the query command only cmd will have a value
+typedef struct cli_query_t {
+    CLICommand cmd;
+    pid_t pid;
+} cli_query_t;
+
 typedef struct bpf_proc_map_val_t {
 #define AS_STRUCT(type, name, fmt) type name;
     BPF_FIELDS(AS_STRUCT)
-    uint16_t score;
 #undef AS_STRUCT
 } bpf_proc_map_val_t;
 
