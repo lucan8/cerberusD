@@ -1,7 +1,7 @@
 #pragma once
 
 #include <endian.h>
-
+#include <stdint.h>
 #include "syscalls_number.h"
 
 // #define _POSIX_C_SOURCE 199309L // For CLOCK_MONOTONIC
@@ -45,11 +45,17 @@ int SEND_DATA_PERIOD = 1000;  // Millis
 int RB_POLL_PERIOD = 100;    // Millis
 int TRUST_PORT = 9302;
 int SANDBOX_PORT = 9304;
+int CLI_PORT = 9305;
 char COMM_ADDR[] = "127.0.0.1";
 
 char PARENT_CGROUP_PATH[] = "/sys/fs/cgroup/sandbox_jail";
 char ROOT_CGROUP_PATH[] = "/sys/fs/cgroup";
 char SENS_FILES_PATH[] = "../resources/sensitive_files.txt";
+
+typedef enum cli_command{
+    CLI_GET_SANDBOXED = 1,
+    CLI_UNSANDBOX = 2
+} cli_command;
 
 typedef int pid_t;
 
@@ -86,6 +92,19 @@ typedef struct proc_trust_score_t {
     pid_t pid;
     uint16_t score;
 } proc_trust_score_t;
+
+typedef struct cli_proc_info_t{
+    pid_t pid;
+    char cmd[128];
+    uint16_t trust_score;
+};
+
+// This is the struct that will be used for all cli responses
+// Even though for the query command only cmd will have a value
+typedef struct cli_query_t{
+    cli_command cmd;
+    pid_t pid;
+} cli_query_t;
 
 typedef struct bpf_proc_map_val_t {
 #define AS_STRUCT(type, name, fmt) type name;

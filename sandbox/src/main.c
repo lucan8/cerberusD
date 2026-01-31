@@ -241,7 +241,7 @@ int cleanup(char* root_dir) {
 int main() {
     if (init_parent_cgroup() < 0) return FAIL_CODE;
 
-    int sock_fd = init_server(COMM_ADDR, SANDBOX_PORT);
+    int sock_fd = init_server_with_accept(COMM_ADDR, SANDBOX_PORT);
     if (sock_fd < 0) return FAIL_CODE;
 
     if (send_pid_for_filter(sock_fd, getpid())) return -1;

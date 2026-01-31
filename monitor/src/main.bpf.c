@@ -1,10 +1,70 @@
 #define BPF_NO_GLOBAL_DATA
 
-#include "vmlinux.h"
+// #include "vmlinux.h"
 // #include <bpf/bpf_helpers.h>
+#include <linux/types.h>
+#include <linux/stddef.h>
+#include <linux/bpf.h>
+#include <linux/ptrace.h>
+#include <linux/net.h>
+#include <linux/socket.h>
+#include <linux/in.h>
+#include <bpf/bpf_helpers.h>
+#include <bpf/bpf_tracing.h>
 #include <bpf/bpf_core_read.h>
 #include <bpf/bpf_endian.h>
-#include <bpf/bpf_tracing.h>
+#include "defs.h"
+
+typedef unsigned char __u8;
+typedef unsigned short __u16;
+typedef unsigned int __u32;
+typedef unsigned long long __u64;
+
+struct trace_entry {
+    unsigned short type;
+    unsigned char flags;
+    unsigned char preempt_count;
+    int pid;
+};
+
+struct sock_common {
+    union {
+        struct {
+            __be32 skc_daddr;
+            __be32 skc_rcv_saddr;
+        };
+    };
+    unsigned short skc_family;
+    volatile unsigned char skc_state;
+};
+
+struct sock {
+    struct sock_common __sk_common;
+    unsigned short sk_type;
+    /* We only define what we need to access */
+};
+
+#define SOCK_STREAM 1
+#define SOCK_DGRAM  2
+
+typedef __u16 __kernel_sa_family_t;
+
+struct sockaddr {
+    __kernel_sa_family_t sa_family;
+    char sa_data[14];
+};
+struct trace_event_raw_task_newtask {
+    struct trace_entry ent;
+    char comm[16];
+    pid_t pid;
+    pid_t ppid;
+    unsigned int clone_flags;
+};
+
+
+
+/* Typdef u32 if not found in linux/types.h */
+typedef unsigned int u32;
 
 #include "defs.h"
 

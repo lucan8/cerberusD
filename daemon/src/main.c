@@ -9,21 +9,17 @@
 #include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
-
 #include "../../util/util.h"
 #include "main.skel.h"
 #include "uthash.h"
+#include <pthread.h>
 
-// TODO: STOP DOING CUMMULATIVE FETCHING
 // TODO: Add ocasional pid clean-up, this needs to be done for the hashmap and
 // cgroups!
-// TODO: Some code refactoring
-// TODO: More error checking in main!
 // TODO: Ignore kernel processes and other daemons like systemd
 
 // A struct holding an entry for a map with key - pid, value -
 // daemon_proc_map_val_t
-// TODO: Change name to represent that it's a daemon thing
 typedef struct daemon_p_info_entry {
     pid_t pid;
     struct daemon_proc_map_val_t proc_info;
@@ -32,17 +28,16 @@ typedef struct daemon_p_info_entry {
 
 // Struct holding mostly stuff that would need to be global variables
 // TODO: Keep only the file descriptors of the map instead of the skel
-struct env {
+typedef struct env {
     int trust_engine_sock_fd;
     int sandbox_sock_fd;
 
-    struct main_bpf* skel;
     int ignore_pids_map_fd;
     int proc_info_map_fd;  // Map from ebpf
 
     daemon_p_info_entry* p_info_map;  // Userspace only map
     struct pollfd timers[2];  // [0] is ringbuffer, [1] is the send timer
-};
+} env;
 
 int create_ms_timer(int interval_ms) {
     int tfd = timerfd_create(CLOCK_MONOTONIC, 0);
@@ -64,32 +59,6 @@ int create_ms_timer(int interval_ms) {
     return tfd;
 }
 
-// Populates sens_path_set with paths founds in filename
-// int load_sensitive_paths(sens_path_entry_t** sens_path_set, const char
-// *filename) {
-//     FILE *fp = fopen(filename, "r");
-//     if (!fp) {
-//         perror("[ERROR]: load_sensitive_paths: Failed to open sensitive
-//         list"); return FAIL_CODE;
-//     }
-
-//     char line[128];
-//     while (fgets(line, sizeof(line), fp)) {
-//         // Remove trailing newline
-//         line[strcspn(line, "\n")] = 0;
-//         printf("Loaded sensitive file: %s\n", line);
-
-//         struct sens_path_entry_t *entry = malloc(sizeof(sens_path_entry_t));
-//         strncpy(entry->path, line, sizeof(entry->path) - 1);
-//         entry->path[sizeof(entry->path) - 1] = '\0';
-//         // Add to HashSet
-//         HASH_ADD_STR(*sens_path_set, path, entry);
-//     }
-
-//     fclose(fp);
-//     return SUCCESS_CODE;
-// }
-
 // Get the entry with key pid(and create it if needed)
 daemon_p_info_entry* get_daemon_p_info_entry(daemon_p_info_entry** p_info_map,
                                              pid_t pid) {
@@ -109,12 +78,12 @@ daemon_p_info_entry* get_daemon_p_info_entry(daemon_p_info_entry** p_info_map,
     return entry;
 }
 
-// Userspace function for getting the value found in map represented by fd at
-// key pid Also creates the entry if needed out_val should be empty (zeroed),
+// Userspace function for getting the value found in map represented by fd at key pid
+// Also creates the entry if needed out_val should be empty (zeroed),
 // otherwise you are gonna get garbage for new entries
 int get_proc_map_val(int fd, pid_t pid, bpf_proc_map_val_t* out_val) {
     // Populate out_val
-    int err = bpf_map_lookup_elem(fd, &pid, &out_val);
+    int err = bpf_map_lookup_elem(fd, &pid, out_val);
 
     if (err) {
         if (errno == ENOENT) {  // Create new entry
@@ -129,8 +98,7 @@ int get_proc_map_val(int fd, pid_t pid, bpf_proc_map_val_t* out_val) {
 }
 
 int update_trust_score(int proc_info_fd, pid_t pid, uint16_t score) {
-    // TODO: Check that it is in the user space map(cause the proc might be
-    // already dead)
+    // TODO: Check that it is in the user space map(cause the proc might be already dead)
 
     // Get value at pid and set new score
     bpf_proc_map_val_t proc_info = {};
@@ -161,7 +129,7 @@ int filter_pid(int ignore_pids_map_fd, pid_t pid) {
 // Returns the trust score/category
 // Possible bug if the category/trust score is 0 it will be confused with
 // SUCCESS_CODE
-int send_metrics_to_trust(const struct env* e,
+int send_metrics_to_trust(const env* e,
                           const struct proc_info_t* proc_usage) {
     struct proc_info_t proc_usage_net = proc_info_to_net(proc_usage);
 
@@ -187,7 +155,7 @@ int send_metrics_to_trust(const struct env* e,
     return category;
 }
 
-int send_trust_score_to_sandbox(const struct env* e,
+int send_trust_score_to_sandbox(const env* e,
                                 const struct proc_trust_score_t* entry) {
     struct proc_trust_score_t entry_ns = ts_entry_to_net(entry);
     if (send(e->sandbox_sock_fd, &entry_ns, sizeof(entry_ns), 0) < 0) {
@@ -197,40 +165,14 @@ int send_trust_score_to_sandbox(const struct env* e,
     return SUCCESS_CODE;
 }
 
-// Checks if a path is sensitive
-// Improvement: use a trie
-// bool is_sens_path(sens_path_entry_t* sens_path_set, const char* path){
-//     sens_path_entry_t *sens_entry, *tmp;
-//     HASH_FIND_STR(sens_path_set, path, sens_entry);
-
-//     // unsigned int num_items = HASH_COUNT(sens_path_set);
-//     // printf("[DEBUG]: Hashset currently contains %u items.\n", num_items);
-
-//     // First look into set
-//     if (sens_entry){
-//         // printf("[DEBUG]: Found senstive path %s\n", sens_entry->path);
-//         return true;
-//     }
-//
-//     // Check if the path starts with a sensitive directory
-//     HASH_ITER(hh, sens_path_set, sens_entry, tmp) {
-//         size_t len = strlen(sens_entry->path);
-//         // printf("[DEBUG]: Checking senstive path %s\n", sens_entry->path);
-//         if (strncmp(path, sens_entry->path, len) == 0)
-//             return true;
-//     }
-
-//     return false;
-// }
-
-int handle_ev_openat(struct env* env, open_unlink_event_t* data) {
+int handle_ev_openat(env* env, open_unlink_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, PATH: %s\n",
            event_t_to_string(data->id), data->pid, data->path);
 
     return SUCCESS_CODE;
 }
 
-int handle_ev_unlinkat(struct env* env, open_unlink_event_t* data) {
+int handle_ev_unlinkat(env* env, open_unlink_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, PATH: %s\n",
            event_t_to_string(data->id), data->pid, data->path);
 
@@ -239,28 +181,28 @@ int handle_ev_unlinkat(struct env* env, open_unlink_event_t* data) {
 
 // TODO: We could also track similar renames like going from file.txt to
 // file_enc.txt, helps with ransomware
-int handle_ev_renameat2(struct env* env, rename_event_t* data) {
+int handle_ev_renameat2(env* env, rename_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, OLD_PATH: %s, NEW_PATH: %p\n",
            event_t_to_string(data->id), data->pid, data->old_path,
            data->new_path);
     return SUCCESS_CODE;
 }
 
-int handle_ev_connect(struct env* env, net_event_t* data) {
+int handle_ev_connect(env* env, net_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, ", event_t_to_string(data->id),
            data->pid);
     print_addr_unpacked(data->ip, data->port);
     return SUCCESS_CODE;
 }
 
-int handle_ev_accept(struct env* env, net_event_t* data) {
+int handle_ev_accept(env* env, net_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d\n", event_t_to_string(data->id),
            data->pid);
     // print_addr_unpacked(data->ip, data->port);
     return SUCCESS_CODE;
 }
 
-int handle_ev_clone(struct env* env, proc_event_t* data) {
+int handle_ev_clone(env* env, proc_event_t* data) {
     char* clone_type;
     if (data->is_thread)
         clone_type = "THREAD";
@@ -272,14 +214,14 @@ int handle_ev_clone(struct env* env, proc_event_t* data) {
     return SUCCESS_CODE;
 }
 
-int handle_ev_exec(struct env* env, proc_event_t* data) {
+int handle_ev_exec(env* env, proc_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d\n", event_t_to_string(data->id),
            data->pid);
     return SUCCESS_CODE;
 }
 
 int handle_event(void* ctx, void* data, size_t data_sz) {
-    struct env* e_ctx = (struct env*)ctx;
+    env* e_ctx = (env*)ctx;
     event_t* e_type = (event_t*)data;
     switch (*e_type) {
         case SYSCALL_OPENAT:
@@ -392,7 +334,7 @@ int set_daemon_proc_metrics(pid_t pid, daemon_proc_map_val_t* metrics) {
     return SUCCESS_CODE;
 }
 
-int cleanup_socks(struct env* e) {
+int cleanup_socks(env* e) {
     close(e->trust_engine_sock_fd);
     close(e->sandbox_sock_fd);
     return SUCCESS_CODE;
@@ -412,7 +354,7 @@ bool is_kernel_thread(int pid) {
     return (first_char == EOF);
 }
 
-int talk_to_trust_and_sandbox(const struct env* e,
+int talk_to_trust_and_sandbox(const env* e,
                               const proc_info_t* proc_info) {
     // Send metrics and get trust score
     int trust_score = send_metrics_to_trust(e, proc_info);
@@ -429,7 +371,7 @@ int talk_to_trust_and_sandbox(const struct env* e,
 
 // Scans proc for userspace processes, reads their usage info, and talks with
 // trust and sandbox
-int run(struct env* e) {
+int run(env* e) {
     printf("Sending information about all processes...\n");
     printf("-------------------------------\n");
 
@@ -489,8 +431,68 @@ int run(struct env* e) {
     return SUCCESS_CODE;
 }
 
+//TODO
+int get_proc_cmd(pid_t pid){
+
+}
+
+int handle_get_sandboxed(int conn_fd){
+
+
+}
+
+int handle_unsandbox(int conn_fd, pid_t pid){
+
+}
+
+int handle_cli_queries(void* args){
+    env* e = args;
+    
+    // Inititalize server
+    int server_fd = init_server(COMM_ADDR, CLI_PORT);
+    if (server_fd < 0)
+        return FAIL_CODE;
+    
+    struct sockaddr_in address;
+    int addrlen = sizeof(address);
+
+    // Listen for new connections
+    while (true){
+        int conn_fd = accept(server_fd, (struct sockaddr*)&address, (socklen_t*)&addrlen);
+        if (conn_fd < 0){
+            perror("[WARN]: handle_cli_queries: accept");
+            continue;
+        }
+        
+        // Listen for queries
+        cli_query_t cli_query;
+        int bytes_recv = recv(conn_fd, &cli_query, sizeof(cli_query), 0);
+        if (bytes_recv < 0){
+            perror("[WARN]: handle_cli_queries: recv");
+            close(conn_fd);
+            continue;
+        }
+
+        // Interpret query
+        switch (cli_query.cmd){
+            case CLI_GET_SANDBOXED:
+                handle_get_sandboxed(conn_fd);
+                break;
+            case CLI_UNSANDBOX:
+                handle_unsandbox(conn_fd, cli_query.pid);
+                break;
+            default:
+                printf("[WARN]: handle_cli_queries: unknown cli command: %d\n", cli_query.cmd);
+        }
+
+        close(conn_fd);
+    }
+
+    close(server_fd);
+}
+
 int main() {
-    struct env my_env;
+    env my_env;
 
     // Setup sockets for trust engine and sandbox
     my_env.trust_engine_sock_fd = init_socket(COMM_ADDR, TRUST_PORT);
@@ -501,14 +503,9 @@ int main() {
 
     // Load the skel
     struct main_bpf* skel = main_bpf__open_and_load();
-    my_env.skel = skel;
     my_env.ignore_pids_map_fd = bpf_map__fd(skel->maps.ignored_pids);
     my_env.proc_info_map_fd = bpf_map__fd(skel->maps.proc_info);
     my_env.p_info_map = NULL;
-    // my_env.sens_path_set = NULL;
-    // if (load_sensitive_paths(&my_env.sens_path_set, SENS_FILES_PATH)){
-    //     return FAIL_CODE;
-    // }
 
     // Filter daemon(this proc) pid and attach skel
     if (filter_pid(my_env.ignore_pids_map_fd, getpid())) return FAIL_CODE;
