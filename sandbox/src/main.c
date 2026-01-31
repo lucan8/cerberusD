@@ -270,5 +270,5 @@ int main() {
             printf("\n------------------------\n");
         }
     }
-    // cleanup(PARENT_CGROUP_PATH);
+    cleanup(PARENT_CGROUP_PATH);
 }
