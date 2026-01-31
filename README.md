@@ -53,3 +53,7 @@ To run the whole project you need to execute the following commands from the roo
 # Software Design Document
 
 You can find more about the specifications of the project [here](./SDD.md).
+
+# Software Architecture
+
+You can find more about the architecture specifications of the project [here](./architecture.md).

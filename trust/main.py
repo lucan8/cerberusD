@@ -38,8 +38,12 @@ def preprocess_features(features):
     # Log only the heavy-tailed fields
     LOG_INDICES = [
         2,  # mem
-        3, 4,  # io_read, io_write
-        14, 15, 16, 17,  # tcp/udp byte counts
+        3,
+        4,  # io_read, io_write
+        14,
+        15,
+        16,
+        17,  # tcp/udp byte counts
     ]
 
     for i in LOG_INDICES:
@@ -69,7 +73,7 @@ IF_THRESHOLD = 0.5  # technically takes values between 0-1, for scikit learns im
 ESCALATION_COUNT = 1
 ESCALATION_WINDOW = 10 # seconds
 
-RETRAIN_WINDOW = 30 # seconds 
+RETRAIN_WINDOW = 30  # seconds
 retrain_samples = defaultdict(deque)
 
 
@@ -90,7 +94,8 @@ class Event:
 
         self.features = np.array(unpacked[:18], dtype=np.float32)
         return self
-    
+
+
 def setup_daemon_connection():
     # Setup socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -106,16 +111,16 @@ def setup_daemon_connection():
     conn.recv(RECV_BYTE_COUNT)
 
     return conn
-    
-if __name__ == '__main__':
 
+
+if __name__ == "__main__":
     # EMA escalation tracking
     ema_violations = defaultdict(deque)  # pid -> timestamps
     mid_suspicion_processes = set()
 
     # IF model - initially not set
     iforest = None
-    
+
     IF_BATCH = 64
 
     logger = Logger(
@@ -124,9 +129,7 @@ if __name__ == '__main__':
     normalizer = FeatureNormalizer(PROCESS_TRAITS)
 
     # ONLINE KMEANS
-    kmeans = MiniBatchKMeans(
-        n_clusters=N_CLUSTERS, random_state=0
-    )
+    kmeans = MiniBatchKMeans(n_clusters=N_CLUSTERS, random_state=0)
     kmeans_initialized = False
     cluster_fit_buffer = []
 
@@ -159,8 +162,8 @@ if __name__ == '__main__':
 
             raw_x = preprocess_features(event.features)
             normalizer.update(raw_x)
-            x = normalizer.normalize(raw_x)            
-        
+            x = normalizer.normalize(raw_x)
+
             # EMA-on-clusters scoring
             if kmeans_initialized:
                 cluster_id = int(kmeans.predict(x.reshape(1, -1))[0])
@@ -176,9 +179,13 @@ if __name__ == '__main__':
 
                     delta = x - ema
                     cluster_ema[cluster_id] = EMA_ALPHA * x + (1 - EMA_ALPHA) * ema
-                    cluster_dev[cluster_id] = EMA_ALPHA * np.abs(delta) + (1 - EMA_ALPHA) * dev
+                    cluster_dev[cluster_id] = (
+                        EMA_ALPHA * np.abs(delta) + (1 - EMA_ALPHA) * dev
+                    )
 
-                    EMA_score = float(np.mean(np.abs(delta) / (cluster_dev[cluster_id] + EPS)))
+                    EMA_score = float(
+                        np.mean(np.abs(delta) / (cluster_dev[cluster_id] + EPS))
+                    )
             else:
                 EMA_score = 0.0
                 cluster_id = -1
@@ -213,45 +220,47 @@ if __name__ == '__main__':
                         )
 
             # Update rolling windows
-            retrain_samples[event.pid].append((now, x))            
+            retrain_samples[event.pid].append((now, x))
 
             # Aggregate the retrain samples per process and retrain KMeans / IF
-            if now - last_retrain_time >= RETRAIN_WINDOW:                
+            if now - last_retrain_time >= RETRAIN_WINDOW:
                 aggregates = []
 
-                for pid, samples in retrain_samples.items():                    
+                for pid, samples in retrain_samples.items():
                     agg = np.mean([v for _, v in samples], axis=0)
-                    aggregates.append(agg)                
-                
+                    aggregates.append(agg)
+
                 print(len(aggregates))
 
-                logger.log_debug(now, msg=f'Retraining...')
+                logger.log_debug(now, msg=f"Retraining...")
 
                 if len(aggregates) > 0:
                     aggregates = np.array(aggregates)
 
-                    kmeans.partial_fit(aggregates)                    
+                    kmeans.partial_fit(aggregates)
                     kmeans_initialized = True
 
                     # We recreate or re-fit the model entirely to prevent memory bloat.
                     iforest = IsolationForest(
-                        n_estimators=50, 
-                        max_samples=min(len(aggregates), 128), # max_samples cannot exceed n_samples
+                        n_estimators=50,
+                        max_samples=min(
+                            len(aggregates), 128
+                        ),  # max_samples cannot exceed n_samples
                         contamination="auto",
-                        random_state=0
+                        random_state=0,
                     )
                     iforest.fit(aggregates)
 
                 retrain_samples.clear()
                 last_retrain_time = now
 
-            # 6. IF scoring (only if suspicious)            
+            # 6. IF scoring (only if suspicious)
             if_score = 0.0
             if event.pid in mid_suspicion_processes and hasattr(iforest, "estimators_"):
                 if hasattr(iforest, "estimators_"):
                     if_score = -iforest.score_samples(x.reshape(1, -1))[0]
                 else:
-                    if_score = 0.0                                
+                    if_score = 0.0
 
                 # Log IF score
                 logger.log_score("IF", event.pid, event.cmd, cluster_id, if_score)
@@ -260,6 +269,7 @@ if __name__ == '__main__':
 
             # Send anomaly score
             final_score = EMA_score + if_score
+            final_score *= 100
 
             # Log anomaly
             logger.log_anomaly(event.pid, event.cmd, cluster_id, final_score)
