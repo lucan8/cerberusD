@@ -18,7 +18,7 @@ int main(){
         if (malloc_count-- > 0)
             y = malloc(sizeof(char));
 
-        int fd1 = open("while_1.o", O_RDONLY);
+        int fd1 = open("./bin/out-of-memory", O_RDONLY);
         if (fd1 < 0){
             perror("open");
         }
