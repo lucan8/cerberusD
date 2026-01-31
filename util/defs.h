@@ -41,7 +41,7 @@
 // TODO: These should somehow be easily accessible to python as well!
 int SUCCESS_CODE = 0;
 int FAIL_CODE = -1;
-int SEND_DATA_PERIOD = 1000;  // Millis
+int SEND_DATA_PERIOD = 5000;  // Millis
 int RB_POLL_PERIOD = 100;    // Millis
 int TRUST_PORT = 9302;
 int SANDBOX_PORT = 9304;
