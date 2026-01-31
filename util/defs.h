@@ -100,6 +100,11 @@ typedef struct proc_trust_score_t {
     uint16_t score;
 } proc_trust_score_t;
 
+typedef struct trust_score_t{
+    uint16_t score;
+    uint8_t is_sandboxed;
+} trust_score_t;
+
 typedef struct cli_proc_info_t {
     pid_t pid;
     char cmd[MAX_PROC_CMD_SIZE];

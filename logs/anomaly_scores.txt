@@ -1,0 +1,348 @@
+[STATS] ts=1769901061.118 avg_score=0.0000 samples=1
+[STATS - EMA] ts=1769901061.118 avg_score=0.0000 samples=1
+[STATS] ts=1769901066.219 avg_score=0.0000 samples=181
+[STATS - EMA] ts=1769901066.219 avg_score=0.0000 samples=182
+[STATS] ts=1769901071.318 avg_score=0.0000 samples=193
+[STATS - EMA] ts=1769901071.318 avg_score=0.0000 samples=375
+[STATS] ts=1769901076.418 avg_score=0.0000 samples=146
+[STATS - EMA] ts=1769901076.418 avg_score=0.0000 samples=521
+[STATS] ts=1769901081.519 avg_score=0.0000 samples=155
+[STATS - EMA] ts=1769901081.519 avg_score=0.0000 samples=676
+[STATS] ts=1769901086.618 avg_score=0.0000 samples=135
+[STATS - EMA] ts=1769901086.618 avg_score=0.0000 samples=811
+[DEBUG] ts=1769901090.518 Retraining...
+[STATS] ts=1769901091.719 avg_score=0.0185 samples=176
+[STATS - EMA] ts=1769901091.719 avg_score=0.0033 samples=987
+[SCORE - EMA] ts=1769901091.730 pid=79039 cmd=sigma cluster=2 score=0.5458
+[DEBUG] ts=1769901091.728 Marked process pid - 79039 name - sigma
+[SCORE - EMA] ts=1769901091.776 pid=3990 cmd=sigma cluster=2 score=0.5760
+[DEBUG] ts=1769901091.775 Marked process pid - 3990 name - sigma
+[SCORE - IF] ts=1769901091.791 pid=3990 cmd=sigma cluster=2 score=0.5332
+[SCORE - EMA] ts=1769901092.922 pid=415 cmd=sigma cluster=2 score=0.5719
+[DEBUG] ts=1769901092.922 Marked process pid - 415 name - sigma
+[SCORE - IF] ts=1769901092.932 pid=415 cmd=sigma cluster=2 score=0.5148
+[SCORE - EMA] ts=1769901096.523 pid=1 cmd=sigma cluster=2 score=0.5892
+[DEBUG] ts=1769901096.522 Marked process pid - 1 name - sigma
+[STATS] ts=1769901096.819 avg_score=0.4087 samples=88
+[STATS - EMA] ts=1769901096.819 avg_score=0.0262 samples=1075
+[STATS - IF] ts=1769901096.819 avg_score=0.4828 samples=23
+[SCORE - EMA] ts=1769901098.949 pid=15004 cmd=sigma cluster=2 score=0.6678
+[DEBUG] ts=1769901098.948 Marked process pid - 15004 name - sigma
+[SCORE - IF] ts=1769901098.960 pid=15004 cmd=sigma cluster=2 score=0.5473
+[SCORE - IF] ts=1769901099.530 pid=1 cmd=sigma cluster=2 score=0.5023
+[STATS] ts=1769901101.929 avg_score=0.6854 samples=44
+[STATS - EMA] ts=1769901101.929 avg_score=0.0364 samples=1119
+[STATS - IF] ts=1769901101.929 avg_score=0.4854 samples=59
+[DEBUG] ts=1769901101.933 Unmarked process pid - 3990 name - sigma
+[SCORE - IF] ts=1769901105.253 pid=15004 cmd=sigma cluster=1 score=0.5553
+[SCORE - EMA] ts=1769901105.519 pid=3864 cmd=sigma cluster=2 score=0.6514
+[DEBUG] ts=1769901105.518 Marked process pid - 3864 name - sigma
+[SCORE - IF] ts=1769901105.529 pid=3864 cmd=sigma cluster=2 score=0.5257
+[SCORE - IF] ts=1769901105.543 pid=1 cmd=sigma cluster=2 score=0.5225
+[SCORE - IF] ts=1769901105.568 pid=1 cmd=sigma cluster=2 score=0.5052
+[SCORE - IF] ts=1769901105.832 pid=1 cmd=sigma cluster=2 score=0.5193
+[SCORE - IF] ts=1769901106.126 pid=1 cmd=sigma cluster=2 score=0.5110
+[SCORE - IF] ts=1769901106.430 pid=1 cmd=sigma cluster=2 score=0.5161
+[DEBUG] ts=1769901106.718 Unmarked process pid - 1 name - sigma
+[STATS] ts=1769901107.019 avg_score=0.5135 samples=46
+[STATS - EMA] ts=1769901107.019 avg_score=0.0467 samples=1165
+[STATS - IF] ts=1769901107.019 avg_score=0.4890 samples=79
+[SCORE - IF] ts=1769901108.553 pid=15004 cmd=sigma cluster=1 score=0.5703
+[SCORE - IF] ts=1769901108.831 pid=3864 cmd=sigma cluster=2 score=0.5179
+[SCORE - IF] ts=1769901109.130 pid=3864 cmd=sigma cluster=2 score=0.5234
+[SCORE - EMA] ts=1769901110.920 pid=1026 cmd=sigma cluster=2 score=0.5214
+[DEBUG] ts=1769901110.919 Marked process pid - 1026 name - sigma
+[SCORE - IF] ts=1769901110.933 pid=1026 cmd=sigma cluster=2 score=0.5788
+[SCORE - EMA] ts=1769901110.961 pid=2 cmd=sigma cluster=3 score=0.7276
+[DEBUG] ts=1769901110.960 Marked process pid - 2 name - sigma
+[SCORE - IF] ts=1769901110.973 pid=2 cmd=sigma cluster=3 score=0.5500
+[ANOMALY] ts=1769901110.973 pid=2 cmd=sigma cluster=3 score=1.2775
+[STATS] ts=1769901112.119 avg_score=0.3854 samples=48
+[STATS - EMA] ts=1769901112.119 avg_score=0.0570 samples=1213
+[STATS - IF] ts=1769901112.119 avg_score=0.4923 samples=86
+[SCORE - EMA] ts=1769901113.020 pid=1078 cmd=sigma cluster=2 score=0.8179
+[DEBUG] ts=1769901113.020 Marked process pid - 1078 name - sigma
+[SCORE - IF] ts=1769901113.033 pid=1078 cmd=sigma cluster=2 score=0.5731
+[ANOMALY] ts=1769901113.033 pid=1078 cmd=sigma cluster=2 score=1.3910
+[SCORE - EMA] ts=1769901113.035 pid=802 cmd=sigma cluster=2 score=0.7855
+[DEBUG] ts=1769901113.034 Marked process pid - 802 name - sigma
+[SCORE - IF] ts=1769901113.044 pid=802 cmd=sigma cluster=2 score=0.6540
+[ANOMALY] ts=1769901113.045 pid=802 cmd=sigma cluster=2 score=1.4395
+[SCORE - EMA] ts=1769901113.323 pid=1078 cmd=sigma cluster=2 score=0.5114
+[DEBUG] ts=1769901113.322 Marked process pid - 1078 name - sigma
+[SCORE - IF] ts=1769901113.336 pid=1078 cmd=sigma cluster=2 score=0.5541
+[SCORE - IF] ts=1769901114.846 pid=3864 cmd=sigma cluster=2 score=0.5255
+[DEBUG] ts=1769901114.863 Unmarked process pid - 15004 name - sigma
+[SCORE - IF] ts=1769901115.130 pid=3864 cmd=sigma cluster=2 score=0.5269
+[SCORE - IF] ts=1769901115.148 pid=3864 cmd=sigma cluster=2 score=0.5296
+[SCORE - IF] ts=1769901115.431 pid=3864 cmd=sigma cluster=2 score=0.5421
+[STATS] ts=1769901117.219 avg_score=0.4007 samples=61
+[STATS - EMA] ts=1769901117.219 avg_score=0.0704 samples=1274
+[STATS - IF] ts=1769901117.219 avg_score=0.4972 samples=93
+[SCORE - EMA] ts=1769901118.722 pid=1 cmd=sigma cluster=2 score=0.6358
+[DEBUG] ts=1769901118.721 Marked process pid - 1 name - sigma
+[SCORE - IF] ts=1769901118.737 pid=1 cmd=sigma cluster=2 score=0.5731
+[SCORE - IF] ts=1769901118.773 pid=1 cmd=sigma cluster=2 score=0.5339
+[SCORE - IF] ts=1769901118.793 pid=1 cmd=sigma cluster=2 score=0.5138
+[SCORE - IF] ts=1769901118.811 pid=1 cmd=sigma cluster=2 score=0.5139
+[SCORE - IF] ts=1769901119.028 pid=1 cmd=sigma cluster=2 score=0.5252
+[DEBUG] ts=1769901119.318 Unmarked process pid - 3864 name - sigma
+[SCORE - IF] ts=1769901119.330 pid=1 cmd=sigma cluster=2 score=0.5250
+[SCORE - IF] ts=1769901119.630 pid=1 cmd=sigma cluster=2 score=0.5316
+[SCORE - IF] ts=1769901119.928 pid=1 cmd=sigma cluster=2 score=0.5297
+[SCORE - IF] ts=1769901120.228 pid=1 cmd=sigma cluster=2 score=0.5297
+[SCORE - IF] ts=1769901120.530 pid=1 cmd=sigma cluster=2 score=0.5308
+[DEBUG] ts=1769901120.531 Retraining...
+[SCORE - EMA] ts=1769901120.834 pid=3990 cmd=sigma cluster=2 score=0.5665
+[DEBUG] ts=1769901120.833 Marked process pid - 3990 name - sigma
+[SCORE - EMA] ts=1769901121.120 pid=3864 cmd=sigma cluster=2 score=0.5611
+[DEBUG] ts=1769901121.118 Marked process pid - 3864 name - sigma
+[STATS] ts=1769901122.328 avg_score=0.4894 samples=59
+[STATS - EMA] ts=1769901122.328 avg_score=0.0807 samples=1333
+[STATS - IF] ts=1769901122.328 avg_score=0.4897 samples=117
+[STATS] ts=1769901127.428 avg_score=0.6497 samples=45
+[STATS - EMA] ts=1769901127.428 avg_score=0.0876 samples=1378
+[STATS - IF] ts=1769901127.428 avg_score=0.4699 samples=156
+[SCORE - EMA] ts=1769901128.054 pid=3990 cmd=sigma cluster=2 score=0.6422
+[DEBUG] ts=1769901128.054 Marked process pid - 3990 name - sigma
+[DEBUG] ts=1769901128.918 Unmarked process pid - 1 name - sigma
+[STATS] ts=1769901132.519 avg_score=0.4760 samples=53
+[STATS - EMA] ts=1769901132.519 avg_score=0.0951 samples=1431
+[STATS - IF] ts=1769901132.519 avg_score=0.4595 samples=181
+[SCORE - EMA] ts=1769901133.140 pid=3990 cmd=sigma cluster=2 score=0.5057
+[DEBUG] ts=1769901133.140 Marked process pid - 3990 name - sigma
+[SCORE - EMA] ts=1769901133.419 pid=3864 cmd=sigma cluster=2 score=0.5575
+[DEBUG] ts=1769901133.418 Marked process pid - 3864 name - sigma
+[SCORE - EMA] ts=1769901134.619 pid=3864 cmd=sigma cluster=2 score=0.5281
+[DEBUG] ts=1769901134.618 Marked process pid - 3864 name - sigma
+[SCORE - EMA] ts=1769901137.038 pid=79152 cmd=sigma cluster=0 score=1.2085
+[DEBUG] ts=1769901137.038 Marked process pid - 79152 name - sigma
+[ANOMALY] ts=1769901137.056 pid=79152 cmd=sigma cluster=0 score=1.6579
+[SCORE - EMA] ts=1769901137.062 pid=15004 cmd=sigma cluster=2 score=0.5910
+[DEBUG] ts=1769901137.061 Marked process pid - 15004 name - sigma
+[SCORE - EMA] ts=1769901137.083 pid=79152 cmd=sigma cluster=3 score=0.7117
+[DEBUG] ts=1769901137.082 Marked process pid - 79152 name - sigma
+[SCORE - EMA] ts=1769901137.123 pid=79152 cmd=sigma cluster=2 score=0.6749
+[DEBUG] ts=1769901137.122 Marked process pid - 79152 name - sigma
+[STATS] ts=1769901137.631 avg_score=0.4762 samples=76
+[STATS - EMA] ts=1769901137.631 avg_score=0.1076 samples=1507
+[STATS - IF] ts=1769901137.631 avg_score=0.4527 samples=206
+[SCORE - EMA] ts=1769901138.565 pid=15004 cmd=sigma cluster=0 score=1.0091
+[DEBUG] ts=1769901138.564 Marked process pid - 15004 name - sigma
+[ANOMALY] ts=1769901138.579 pid=15004 cmd=sigma cluster=0 score=1.4297
+[STATS] ts=1769901142.719 avg_score=0.4554 samples=71
+[STATS - EMA] ts=1769901142.719 avg_score=0.1178 samples=1578
+[STATS - IF] ts=1769901142.719 avg_score=0.4469 samples=228
+[DEBUG] ts=1769901143.320 Unmarked process pid - 3990 name - sigma
+[STATS] ts=1769901147.819 avg_score=0.3245 samples=59
+[STATS - EMA] ts=1769901147.819 avg_score=0.1248 samples=1637
+[STATS - IF] ts=1769901147.819 avg_score=0.4464 samples=230
+[SCORE - EMA] ts=1769901147.821 pid=79175 cmd=sigma cluster=3 score=0.7200
+[DEBUG] ts=1769901147.820 Marked process pid - 79175 name - sigma
+[SCORE - IF] ts=1769901147.836 pid=79175 cmd=sigma cluster=3 score=0.5260
+[SCORE - EMA] ts=1769901147.861 pid=3990 cmd=sigma cluster=2 score=0.5157
+[DEBUG] ts=1769901147.860 Marked process pid - 3990 name - sigma
+[SCORE - EMA] ts=1769901147.894 pid=15004 cmd=sigma cluster=1 score=0.5469
+[DEBUG] ts=1769901147.893 Marked process pid - 15004 name - sigma
+[SCORE - EMA] ts=1769901148.119 pid=3864 cmd=sigma cluster=2 score=0.5560
+[DEBUG] ts=1769901148.117 Marked process pid - 3864 name - sigma
+[SCORE - EMA] ts=1769901149.620 pid=3864 cmd=sigma cluster=2 score=0.5599
+[DEBUG] ts=1769901149.618 Marked process pid - 3864 name - sigma
+[SCORE - EMA] ts=1769901149.634 pid=1 cmd=sigma cluster=2 score=0.5056
+[DEBUG] ts=1769901149.634 Marked process pid - 1 name - sigma
+[SCORE - IF] ts=1769901149.646 pid=1 cmd=sigma cluster=2 score=0.5033
+[DEBUG] ts=1769901150.532 Retraining...
+[SCORE - IF] ts=1769901150.725 pid=1 cmd=sigma cluster=2 score=0.5092
+[SCORE - IF] ts=1769901150.739 pid=3990 cmd=sigma cluster=2 score=0.5356
+[SCORE - IF] ts=1769901150.829 pid=1 cmd=sigma cluster=2 score=0.5072
+[SCORE - IF] ts=1769901151.132 pid=1 cmd=sigma cluster=2 score=0.5151
+[SCORE - IF] ts=1769901151.148 pid=3990 cmd=sigma cluster=2 score=0.5356
+[SCORE - IF] ts=1769901151.432 pid=1 cmd=sigma cluster=2 score=0.5089
+[SCORE - IF] ts=1769901151.445 pid=3990 cmd=sigma cluster=2 score=0.5374
+[SCORE - IF] ts=1769901151.729 pid=1 cmd=sigma cluster=2 score=0.5151
+[SCORE - IF] ts=1769901151.742 pid=1 cmd=sigma cluster=2 score=0.5017
+[SCORE - IF] ts=1769901151.752 pid=3990 cmd=sigma cluster=2 score=0.5374
+[SCORE - IF] ts=1769901151.763 pid=1 cmd=sigma cluster=2 score=0.5031
+[SCORE - IF] ts=1769901152.032 pid=1 cmd=sigma cluster=2 score=0.5137
+[SCORE - IF] ts=1769901152.044 pid=3990 cmd=sigma cluster=2 score=0.5374
+[SCORE - EMA] ts=1769901152.047 pid=79187 cmd=sigma cluster=0 score=0.6128
+[DEBUG] ts=1769901152.046 Marked process pid - 79187 name - sigma
+[SCORE - IF] ts=1769901152.058 pid=79187 cmd=sigma cluster=0 score=0.5417
+[SCORE - IF] ts=1769901152.077 pid=15004 cmd=sigma cluster=1 score=0.5710
+[SCORE - EMA] ts=1769901152.079 pid=79187 cmd=sigma cluster=2 score=0.9034
+[DEBUG] ts=1769901152.078 Marked process pid - 79187 name - sigma
+[SCORE - IF] ts=1769901152.094 pid=79187 cmd=sigma cluster=2 score=0.5411
+[ANOMALY] ts=1769901152.094 pid=79187 cmd=sigma cluster=2 score=1.4445
+[SCORE - EMA] ts=1769901152.097 pid=15004 cmd=sigma cluster=2 score=0.5010
+[DEBUG] ts=1769901152.096 Marked process pid - 15004 name - sigma
+[SCORE - IF] ts=1769901152.110 pid=15004 cmd=sigma cluster=2 score=0.5317
+[SCORE - IF] ts=1769901152.352 pid=3990 cmd=sigma cluster=2 score=0.5190
+[SCORE - IF] ts=1769901152.628 pid=3864 cmd=sigma cluster=2 score=0.5646
+[SCORE - IF] ts=1769901152.648 pid=3990 cmd=sigma cluster=2 score=0.5127
+[STATS] ts=1769901152.932 avg_score=0.6327 samples=68
+[STATS - EMA] ts=1769901152.932 avg_score=0.1333 samples=1705
+[STATS - IF] ts=1769901152.932 avg_score=0.4509 samples=272
+[SCORE - IF] ts=1769901152.945 pid=3990 cmd=sigma cluster=2 score=0.5194
+[SCORE - IF] ts=1769901153.233 pid=1 cmd=sigma cluster=2 score=0.5145
+[SCORE - IF] ts=1769901153.249 pid=3990 cmd=sigma cluster=2 score=0.5269
+[SCORE - IF] ts=1769901153.533 pid=3864 cmd=sigma cluster=2 score=0.5227
+[SCORE - IF] ts=1769901153.549 pid=1 cmd=sigma cluster=2 score=0.5160
+[SCORE - IF] ts=1769901153.564 pid=3990 cmd=sigma cluster=2 score=0.5227
+[SCORE - IF] ts=1769901153.594 pid=15004 cmd=sigma cluster=1 score=0.5677
+[SCORE - IF] ts=1769901153.831 pid=3864 cmd=sigma cluster=2 score=0.5543
+[SCORE - IF] ts=1769901153.845 pid=1 cmd=sigma cluster=2 score=0.5063
+[SCORE - IF] ts=1769901153.857 pid=3990 cmd=sigma cluster=2 score=0.5149
+[SCORE - IF] ts=1769901154.129 pid=1 cmd=sigma cluster=2 score=0.5132
+[SCORE - IF] ts=1769901154.142 pid=3990 cmd=sigma cluster=2 score=0.5213
+[SCORE - IF] ts=1769901154.428 pid=1 cmd=sigma cluster=2 score=0.5132
+[SCORE - IF] ts=1769901154.440 pid=3990 cmd=sigma cluster=2 score=0.5213
+[SCORE - IF] ts=1769901154.732 pid=1 cmd=sigma cluster=2 score=0.5063
+[SCORE - IF] ts=1769901154.744 pid=3990 cmd=sigma cluster=2 score=0.5242
+[SCORE - IF] ts=1769901155.029 pid=1 cmd=sigma cluster=2 score=0.5146
+[SCORE - IF] ts=1769901155.043 pid=3990 cmd=sigma cluster=2 score=0.5227
+[SCORE - IF] ts=1769901155.331 pid=1 cmd=sigma cluster=2 score=0.5146
+[SCORE - EMA] ts=1769901155.336 pid=3990 cmd=sigma cluster=2 score=0.6366
+[DEBUG] ts=1769901155.335 Marked process pid - 3990 name - sigma
+[SCORE - IF] ts=1769901155.346 pid=3990 cmd=sigma cluster=2 score=0.5210
+[SCORE - IF] ts=1769901155.362 pid=15004 cmd=sigma cluster=1 score=0.5380
+[SCORE - IF] ts=1769901155.633 pid=1 cmd=sigma cluster=2 score=0.5020
+[SCORE - EMA] ts=1769901155.636 pid=3864 cmd=sigma cluster=2 score=0.5201
+[DEBUG] ts=1769901155.635 Marked process pid - 3864 name - sigma
+[SCORE - IF] ts=1769901155.647 pid=3864 cmd=sigma cluster=2 score=0.5450
+[SCORE - IF] ts=1769901155.677 pid=3990 cmd=sigma cluster=2 score=0.5181
+[SCORE - IF] ts=1769901155.688 pid=15004 cmd=sigma cluster=2 score=0.5258
+[SCORE - IF] ts=1769901155.929 pid=1 cmd=sigma cluster=2 score=0.5117
+[SCORE - IF] ts=1769901155.941 pid=3990 cmd=sigma cluster=2 score=0.5077
+[SCORE - IF] ts=1769901155.952 pid=1 cmd=sigma cluster=2 score=0.5084
+[SCORE - IF] ts=1769901156.228 pid=1 cmd=sigma cluster=2 score=0.5126
+[SCORE - IF] ts=1769901156.241 pid=3990 cmd=sigma cluster=2 score=0.5195
+[SCORE - IF] ts=1769901156.529 pid=1 cmd=sigma cluster=2 score=0.5143
+[SCORE - IF] ts=1769901156.541 pid=3990 cmd=sigma cluster=2 score=0.5265
+[SCORE - IF] ts=1769901156.552 pid=1 cmd=sigma cluster=2 score=0.5036
+[SCORE - IF] ts=1769901156.832 pid=1 cmd=sigma cluster=2 score=0.5105
+[SCORE - IF] ts=1769901156.847 pid=3990 cmd=sigma cluster=2 score=0.5177
+[SCORE - IF] ts=1769901157.132 pid=1 cmd=sigma cluster=2 score=0.5171
+[SCORE - IF] ts=1769901157.145 pid=3990 cmd=sigma cluster=2 score=0.5232
+[SCORE - IF] ts=1769901157.157 pid=1 cmd=sigma cluster=2 score=0.5046
+[SCORE - IF] ts=1769901157.432 pid=1 cmd=sigma cluster=2 score=0.5129
+[SCORE - IF] ts=1769901157.445 pid=3990 cmd=sigma cluster=2 score=0.5163
+[SCORE - IF] ts=1769901157.458 pid=1 cmd=sigma cluster=2 score=0.5059
+[SCORE - IF] ts=1769901157.730 pid=1 cmd=sigma cluster=2 score=0.5146
+[SCORE - IF] ts=1769901157.740 pid=3990 cmd=sigma cluster=2 score=0.5246
+[SCORE - IF] ts=1769901158.028 pid=1 cmd=sigma cluster=2 score=0.5143
+[STATS] ts=1769901158.028 avg_score=0.7721 samples=54
+[STATS - EMA] ts=1769901158.028 avg_score=0.1388 samples=1759
+[STATS - IF] ts=1769901158.028 avg_score=0.4608 samples=320
+[SCORE - IF] ts=1769901158.328 pid=1 cmd=sigma cluster=2 score=0.5188
+[SCORE - IF] ts=1769901158.342 pid=3990 cmd=sigma cluster=2 score=0.5218
+[SCORE - IF] ts=1769901158.632 pid=1 cmd=sigma cluster=2 score=0.5199
+[SCORE - EMA] ts=1769901158.634 pid=2829 cmd=sigma cluster=2 score=0.5140
+[DEBUG] ts=1769901158.633 Marked process pid - 2829 name - sigma
+[SCORE - IF] ts=1769901158.643 pid=2829 cmd=sigma cluster=2 score=0.6158
+[SCORE - IF] ts=1769901158.656 pid=1 cmd=sigma cluster=2 score=0.5142
+[SCORE - IF] ts=1769901158.667 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901158.930 pid=1 cmd=sigma cluster=2 score=0.5230
+[SCORE - IF] ts=1769901158.942 pid=3990 cmd=sigma cluster=2 score=0.5278
+[SCORE - IF] ts=1769901158.955 pid=1 cmd=sigma cluster=2 score=0.5188
+[SCORE - IF] ts=1769901159.232 pid=1 cmd=sigma cluster=2 score=0.5213
+[SCORE - IF] ts=1769901159.246 pid=3990 cmd=sigma cluster=2 score=0.5305
+[SCORE - IF] ts=1769901159.528 pid=1 cmd=sigma cluster=2 score=0.5230
+[SCORE - IF] ts=1769901159.540 pid=3990 cmd=sigma cluster=2 score=0.5278
+[SCORE - IF] ts=1769901159.551 pid=1 cmd=sigma cluster=2 score=0.5087
+[SCORE - IF] ts=1769901159.561 pid=3990 cmd=sigma cluster=2 score=0.5287
+[DEBUG] ts=1769901159.818 Unmarked process pid - 1 name - sigma
+[SCORE - IF] ts=1769901159.833 pid=3990 cmd=sigma cluster=2 score=0.5217
+[SCORE - IF] ts=1769901160.132 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901160.433 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901160.736 pid=3990 cmd=sigma cluster=2 score=0.5276
+[SCORE - IF] ts=1769901161.033 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901161.332 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901161.636 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901161.933 pid=3990 cmd=sigma cluster=2 score=0.5276
+[SCORE - IF] ts=1769901162.232 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901162.534 pid=3990 cmd=sigma cluster=2 score=0.5276
+[SCORE - IF] ts=1769901162.830 pid=3990 cmd=sigma cluster=2 score=0.5347
+[STATS] ts=1769901163.119 avg_score=0.6262 samples=44
+[STATS - EMA] ts=1769901163.119 avg_score=0.1428 samples=1803
+[STATS - IF] ts=1769901163.119 avg_score=0.4661 samples=347
+[SCORE - IF] ts=1769901163.134 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901163.434 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901163.734 pid=3990 cmd=sigma cluster=2 score=0.5290
+[SCORE - IF] ts=1769901164.032 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901164.335 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901164.630 pid=3990 cmd=sigma cluster=2 score=0.5305
+[SCORE - IF] ts=1769901164.932 pid=3990 cmd=sigma cluster=2 score=0.5347
+[SCORE - IF] ts=1769901165.233 pid=3990 cmd=sigma cluster=2 score=0.5347
+[DEBUG] ts=1769901165.525 Unmarked process pid - 3990 name - sigma
+[STATS] ts=1769901168.220 avg_score=0.4048 samples=39
+[STATS - EMA] ts=1769901168.220 avg_score=0.1460 samples=1842
+[STATS - IF] ts=1769901168.220 avg_score=0.4676 samples=355
+[STATS] ts=1769901173.319 avg_score=0.2865 samples=42
+[STATS - EMA] ts=1769901173.319 avg_score=0.1492 samples=1884
+[STATS - IF] ts=1769901173.319 avg_score=0.4676 samples=355
+[DEBUG] ts=1769901177.520 Unmarked process pid - 2829 name - sigma
+[SCORE - EMA] ts=1769901178.121 pid=797 cmd=sigma cluster=0 score=0.5423
+[DEBUG] ts=1769901178.120 Marked process pid - 797 name - sigma
+[SCORE - IF] ts=1769901178.133 pid=797 cmd=sigma cluster=0 score=0.5009
+[STATS] ts=1769901178.420 avg_score=0.3097 samples=39
+[STATS - EMA] ts=1769901178.420 avg_score=0.1522 samples=1923
+[STATS - IF] ts=1769901178.420 avg_score=0.4677 samples=356
+[SCORE - IF] ts=1769901179.332 pid=797 cmd=sigma cluster=0 score=0.5009
+[SCORE - EMA] ts=1769901179.619 pid=3910 cmd=sigma cluster=2 score=0.7855
+[DEBUG] ts=1769901179.618 Marked process pid - 3910 name - sigma
+[SCORE - IF] ts=1769901179.632 pid=3910 cmd=sigma cluster=2 score=0.5349
+[ANOMALY] ts=1769901179.632 pid=3910 cmd=sigma cluster=2 score=1.3205
+[SCORE - EMA] ts=1769901179.637 pid=802 cmd=sigma cluster=2 score=0.5207
+[DEBUG] ts=1769901179.636 Marked process pid - 802 name - sigma
+[SCORE - IF] ts=1769901179.647 pid=802 cmd=sigma cluster=2 score=0.5403
+[SCORE - EMA] ts=1769901179.661 pid=3910 cmd=sigma cluster=3 score=1.3081
+[DEBUG] ts=1769901179.660 Marked process pid - 3910 name - sigma
+[SCORE - IF] ts=1769901179.673 pid=3910 cmd=sigma cluster=3 score=0.5575
+[ANOMALY] ts=1769901179.673 pid=3910 cmd=sigma cluster=3 score=1.8656
+[SCORE - EMA] ts=1769901179.920 pid=3910 cmd=sigma cluster=3 score=0.8725
+[DEBUG] ts=1769901179.919 Marked process pid - 3910 name - sigma
+[SCORE - IF] ts=1769901179.933 pid=3910 cmd=sigma cluster=3 score=0.5706
+[ANOMALY] ts=1769901179.933 pid=3910 cmd=sigma cluster=3 score=1.4431
+[SCORE - EMA] ts=1769901179.935 pid=1 cmd=sigma cluster=2 score=0.7372
+[DEBUG] ts=1769901179.934 Marked process pid - 1 name - sigma
+[SCORE - IF] ts=1769901179.949 pid=1 cmd=sigma cluster=2 score=0.5831
+[ANOMALY] ts=1769901179.950 pid=1 cmd=sigma cluster=2 score=1.3203
+[SCORE - EMA] ts=1769901179.952 pid=3910 cmd=sigma cluster=2 score=0.5442
+[DEBUG] ts=1769901179.951 Marked process pid - 3910 name - sigma
+[SCORE - IF] ts=1769901179.966 pid=3910 cmd=sigma cluster=2 score=0.5909
+[SCORE - IF] ts=1769901180.011 pid=3910 cmd=sigma cluster=2 score=0.5398
+[SCORE - IF] ts=1769901180.026 pid=1 cmd=sigma cluster=2 score=0.5535
+[SCORE - IF] ts=1769901180.041 pid=1 cmd=sigma cluster=2 score=0.5308
+[SCORE - IF] ts=1769901180.230 pid=1 cmd=sigma cluster=2 score=0.5671
+[SCORE - IF] ts=1769901180.245 pid=1 cmd=sigma cluster=2 score=0.5394
+[SCORE - IF] ts=1769901180.530 pid=1 cmd=sigma cluster=2 score=0.5671
+[SCORE - EMA] ts=1769901180.533 pid=797 cmd=sigma cluster=0 score=0.6109
+[DEBUG] ts=1769901180.532 Marked process pid - 797 name - sigma
+[SCORE - IF] ts=1769901180.545 pid=797 cmd=sigma cluster=0 score=0.5245
+[DEBUG] ts=1769901180.546 Retraining...
+[DEBUG] ts=1769901181.418 Unmarked process pid - 3864 name - sigma
+[SCORE - EMA] ts=1769901181.437 pid=15004 cmd=sigma cluster=1 score=1.1789
+[DEBUG] ts=1769901181.437 Marked process pid - 15004 name - sigma
+[ANOMALY] ts=1769901181.446 pid=15004 cmd=sigma cluster=1 score=1.6475
+[SCORE - EMA] ts=1769901181.719 pid=1 cmd=sigma cluster=2 score=0.5460
+[DEBUG] ts=1769901181.717 Marked process pid - 1 name - sigma
+[SCORE - IF] ts=1769901181.735 pid=1 cmd=sigma cluster=2 score=0.5144
+[SCORE - EMA] ts=1769901181.768 pid=79228 cmd=sigma cluster=3 score=0.5987
+[DEBUG] ts=1769901181.768 Marked process pid - 79228 name - sigma
+[SCORE - IF] ts=1769901181.781 pid=79228 cmd=sigma cluster=3 score=0.5392
+[SCORE - EMA] ts=1769901181.806 pid=15004 cmd=sigma cluster=1 score=0.5104
+[DEBUG] ts=1769901181.805 Marked process pid - 15004 name - sigma
+[STATS] ts=1769901183.530 avg_score=0.6784 samples=61
+[STATS - EMA] ts=1769901183.530 avg_score=0.1600 samples=1984
+[STATS - IF] ts=1769901183.530 avg_score=0.4693 samples=390
+[SCORE - EMA] ts=1769901184.137 pid=15004 cmd=sigma cluster=0 score=0.6415
+[DEBUG] ts=1769901184.136 Marked process pid - 15004 name - sigma
+[SCORE - EMA] ts=1769901184.718 pid=3864 cmd=sigma cluster=2 score=0.7286
+[DEBUG] ts=1769901184.718 Marked process pid - 3864 name - sigma
+[SCORE - EMA] ts=1769901184.731 pid=1 cmd=sigma cluster=2 score=0.5860
+[DEBUG] ts=1769901184.730 Marked process pid - 1 name - sigma
+[STATS] ts=1769901188.633 avg_score=0.6301 samples=46
+[STATS - EMA] ts=1769901188.633 avg_score=0.1644 samples=2030
+[STATS - IF] ts=1769901188.633 avg_score=0.4663 samples=420
+[SCORE - EMA] ts=1769901188.672 pid=3864 cmd=sigma cluster=2 score=0.5205
+[DEBUG] ts=1769901188.671 Marked process pid - 3864 name - sigma

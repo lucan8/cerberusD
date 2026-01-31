@@ -82,16 +82,16 @@ daemon_p_info_entry* get_daemon_p_info_entry(daemon_p_info_entry** p_info_map,
     return entry;
 }
 
-int update_trust_score(int trust_score_fd, pid_t pid, uint16_t score) {
+int update_trust_score(int trust_score_fd, pid_t pid, trust_score_t* score) {
     // TODO: Check that it is in the user space map(cause the proc might be
     // already dead)
 
     // Update the bpf map
-    int err = bpf_map_update_elem(trust_score_fd, &pid, &score, BPF_ANY);
+    int err = bpf_map_update_elem(trust_score_fd, &pid, score, BPF_ANY);
     if (err)
         perror("[ERROR]: update_trust_score: bpf_map_update_elem");
     else
-        printf("[DEBUG]: PID: %d, SCORE: %d\n", pid, score);
+        printf("[DEBUG]: PID: %d, SCORE: %d, IS_SANDBOXED: %d\n", pid, score->score, score->is_sandboxed);
     return err;
 }
 
@@ -135,13 +135,24 @@ int send_metrics_to_trust(const env_t* e,
     return category;
 }
 
+// Stores the result of the discussion in is_sandboxed
+// Returns the error code
 int send_trust_score_to_sandbox(const env_t* e,
-                                const struct proc_trust_score_t* entry) {
+                                const struct proc_trust_score_t* entry,
+                                uint8_t* is_sandboxed) {
+    // Send trust score to sandbox
     struct proc_trust_score_t entry_ns = ts_entry_to_net(entry);
     if (send(e->sandbox_sock_fd, &entry_ns, sizeof(entry_ns), 0) < 0) {
-        perror("Send to sandbox failed");
+        perror("[ERROD]: send_trust_score_to_sandbox: send");
         return FAIL_CODE;
     }
+    
+    // Recv binary response based on whether the process was sandboxed
+    if (recv(e->sandbox_sock_fd, is_sandboxed, sizeof(uint8_t), 0) < 0){
+        perror("[ERROR] send_trust_score_to_sandbox: recv");
+        return FAIL_CODE;
+    }
+
     return SUCCESS_CODE;
 }
 
@@ -337,14 +348,17 @@ bool is_kernel_thread(int pid) {
 
 int talk_to_trust_and_sandbox(const env_t* e, const proc_info_t* proc_info) {
     // Send metrics and get trust score
-    int trust_score = send_metrics_to_trust(e, proc_info);
-    update_trust_score(e->trust_score_map_fd, proc_info->pid, trust_score);
+    uint16_t trust_score = send_metrics_to_trust(e, proc_info);
 
     // Send trust score to sandbox daemon
-    if (trust_score > 0) {
+    if (trust_score >= 0) {
         struct proc_trust_score_t entry = {.pid = proc_info->pid,
                                            .score = trust_score};
-        send_trust_score_to_sandbox(e, &entry);
+        trust_score_t trust_score_ext = {.score=trust_score, .is_sandboxed=0};
+        
+        send_trust_score_to_sandbox(e, &entry, &trust_score_ext.is_sandboxed);
+
+        update_trust_score(e->trust_score_map_fd, proc_info->pid, &trust_score_ext);
     }
 
     return SUCCESS_CODE;
@@ -503,19 +517,21 @@ vector_cli_proc_info_t get_cli_proc_info_vec(int trust_score_map_fd) {
     pid_t lookup_key, next_key;
     void* cur_key = NULL;
 
-    uint16_t trust_score;
+    trust_score_t trust_score;
 
     // Iterate over each element and "add" it to the array
     while (bpf_map_get_next_key(trust_score_map_fd, cur_key, &next_key) == 0) {
         if (bpf_map_lookup_elem(trust_score_map_fd, &next_key, &trust_score) ==
             0) {
-            cli_proc_info_t cli_proc_info = {.trust_score = trust_score,
-                                             .pid = next_key};
-            get_proc_cmd(next_key, cli_proc_info.cmd, MAX_PROC_CMD_SIZE);
-            buffer.data[buffer.size++] = cli_proc_info;
+            if (trust_score.is_sandboxed){
+                cli_proc_info_t cli_proc_info = {.trust_score = trust_score.score,
+                                                .pid = next_key};
+                get_proc_cmd(next_key, cli_proc_info.cmd, MAX_PROC_CMD_SIZE);
+                buffer.data[buffer.size++] = cli_proc_info;
 
-            // print_cli_proc_info(&cli_proc_info);
-            // printf("-------------------------------\n");
+                print_cli_proc_info(&cli_proc_info);
+                printf("-------------------------------\n");
+            }
         }
         lookup_key = next_key;
         cur_key = &lookup_key;
@@ -536,6 +552,7 @@ int handle_get_sandboxed(int trust_score_map_fd, int conn_fd) {
     int err = send_batch_vectored_cli(conn_fd, &buffer);
 
     cleanup_cli_vec(&buffer);
+
     return err;
 }
 
@@ -655,11 +672,6 @@ int main() {
         perror("main: pthread_create");
         return FAIL_CODE;
     }
-
-    //DELETE THIS
-    // cli_query_t cli_query = {.pid=1, .cmd="systemd"};
-    // handle_unsandbox(&cli_query);
-    while(true);
 
     // Poll for events
     while (poll(my_env.timers, 2, -1) > 0) {

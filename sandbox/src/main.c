@@ -56,6 +56,7 @@ int write_limits(const struct cgroup_limits* limits, char proc_cgroup[]) {
     return SUCCESS_CODE;
 }
 
+
 // Creates directory for process in PARENT_CGROUP_PATH, populates arg
 // proc_group_path with that path And writes the pid in the cgroups.procs file
 int create_proc_cgroup(pid_t pid, char* proc_group_path) {
@@ -288,12 +289,11 @@ int main() {
     int sock_fd = init_server_with_accept(COMM_ADDR, SANDBOX_PORT);
     if (sock_fd < 0) return FAIL_CODE;
 
-    if (send_pid_for_filter(sock_fd, getpid())) return -1;
+    if (send_pid_for_filter(sock_fd, getpid())) return FAIL_CODE;
 
     printf("Pid ignored successfully!\n");
     
-    // DELETE THIS
-    throttle_process(1);
+    
     // Create thread for cli
     pthread_t thread;
     if (pthread_create(&thread, NULL, handle_cli_event, NULL)){
@@ -303,7 +303,7 @@ int main() {
 
     printf("Waiting for messages from main daemon...\n");
 
-    size_t layer1_thr = 125;
+    size_t layer1_thr = 80;
     while (1) {
         // Get pid and trust score from main daemon
         struct proc_trust_score_t entry;
@@ -315,6 +315,15 @@ int main() {
 
         entry = ts_entry_from_net(&entry);
         printf("Received PID: %d, SCORE: %d\n", entry.pid, entry.score);
+        
+        // Check if the process has a cgroup
+        char proc_cgroup_path[512];
+        sprintf(proc_cgroup_path, "%s/%d", PARENT_CGROUP_PATH, entry.pid);
+
+        uint8_t is_sandboxed = directory_exists(proc_cgroup_path);
+        if (send(sock_fd, &is_sandboxed, sizeof(uint8_t), 0) < 0){
+            perror("[WARN]: main: send");
+        }
 
         // Above first threshold, throttle (also unthrottle in dev stage)
         if (entry.score > layer1_thr) {

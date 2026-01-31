@@ -102,12 +102,9 @@ void print_procs() {
            "Command");
     printf("------------------------------------------------------------\n");
 
-    const uint8_t layer1_thr = 125;
     for (size_t i = 0; i < proc_count; i++) {
-        if (procs[i].trust_score > layer1_thr) {
-            printf("%-10d %-15d %-15s %-20.20s...\n", procs[i].pid,
-                   procs[i].trust_score, "[Layer 1]", procs[i].cmd);
-        }
+        printf("%-10d %-15d %-15s %-20.20s...\n", procs[i].pid,
+                procs[i].trust_score, "[Layer 1]", procs[i].cmd);
     }
 
     free(procs);
