@@ -19,8 +19,7 @@ metadata without disrupting the target application's execution flow.
 and instructions from the Evaluator to the Sandbox.
 
 - The Trust Score Evaluator (Analysis Engine): A logic component that consumes
-telemetry streams. It utilizes clustering algorithms to calculate a dynamic anomaly
-score based on syscall frequency and arguments.
+telemetry streams. It utilizes an ensemble, including a clustering algorithm and an isolation forest, to calculate dynamic anomaly scores in an unsupervised manner, based on syscall frequency and other metrics.
 
 - The Sandbox (Enforcement Engine): A policy enforcer that dynamically adjusts
 process privileges. It applies graduated restrictions (e.g., reducing capabilities, limiting filesystem access)
