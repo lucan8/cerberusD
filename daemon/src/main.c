@@ -200,6 +200,17 @@ int handle_ev_exec(env_t* env, proc_event_t* data) {
     return SUCCESS_CODE;
 }
 
+int handle_ev_exit(struct env* env, proc_event_t* data) {
+    daemon_p_info_entry *entry;
+    HASH_FIND_INT(env->p_info_map, data->pid, entry);
+    if (entry) {
+        HASH_DEL(env->p_info_map, entry);
+        free(entry);
+    }
+    bpf_map_delete_elem(env->proc_info_map_fd, data->pid);
+    bpf_map_delete_elem(env->trust_score_map_fd, data->pid);
+    return SUCCESS_CODE;
+}
 int handle_event(void* ctx, void* data, size_t data_sz) {
     env_t* e_ctx = (env_t*)ctx;
     event_t* e_type = (event_t*)data;
@@ -223,6 +234,9 @@ int handle_event(void* ctx, void* data, size_t data_sz) {
             handle_ev_clone(ctx, data);
             break;
         case SYSCALL_EXECVE:
+            handle_ev_exec(ctx, data);
+            break;
+        case SYSCALL_EXIT:
             handle_ev_exec(ctx, data);
             break;
         default:
