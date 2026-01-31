@@ -45,3 +45,5 @@ check-format:
 tidy:
 	find . \( -iname "*.cpp" -o -iname "*.hpp" \) -print0 | xargs -0 -r clang-tidy -p build -fix
 
+test:
+	echo "TODO"
