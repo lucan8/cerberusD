@@ -1,8 +1,7 @@
 #pragma once
 
 #include <endian.h>
-// #include <stdint.h>
-// #include <stdio.h>
+
 #include "syscalls_number.h"
 
 // Fields from the Daemon
@@ -43,8 +42,8 @@ const int SUCCESS_CODE = 0;
 const int FAIL_CODE = -1;
 
 // Periods
-const int SEND_DATA_PERIOD = 5000;  // Millis
-const int RB_POLL_PERIOD = 100;    // Millis
+const int SEND_DATA_PERIOD_MS = 1000;
+const int RB_POLL_PERIOD_MS = 100;
 
 // Networking stuff
 const int TRUST_PORT = 9302;
@@ -59,10 +58,10 @@ const char SENS_FILES_PATH[] = "../resources/sensitive_files.txt";
 
 const size_t MAX_PROC_CMD_SIZE = 128;
 
-typedef enum cli_command{
+typedef enum CLICommand {
     CLI_GET_SANDBOXED = 1,
     CLI_UNSANDBOX = 2
-} cli_command;
+} CLICommand;
 
 typedef int pid_t;
 
@@ -100,22 +99,22 @@ typedef struct proc_trust_score_t {
     uint16_t score;
 } proc_trust_score_t;
 
-typedef struct cli_proc_info_t{
+typedef struct cli_proc_info_t {
     pid_t pid;
     char cmd[MAX_PROC_CMD_SIZE];
     uint16_t trust_score;
 } cli_proc_info_t;
 
 // The ordering of the fiels matter!
-typedef struct vector_cli_proc_info_t{
+typedef struct vector_cli_proc_info_t {
     size_t size;
     cli_proc_info_t* data;
 } vector_cli_proc_info_t;
 
 // This is the struct that will be used for all cli responses
 // Even though for the query command only cmd will have a value
-typedef struct cli_query_t{
-    cli_command cmd;
+typedef struct cli_query_t {
+    CLICommand cmd;
     pid_t pid;
 } cli_query_t;
 

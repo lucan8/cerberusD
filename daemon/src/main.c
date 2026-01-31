@@ -1,20 +1,21 @@
 #include <arpa/inet.h>
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
-#include <linux/bpf.h>
 #include <dirent.h>
+#include <linux/bpf.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <pthread.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/timerfd.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
+
 #include "../../util/util.h"
 #include "main.skel.h"
 #include "uthash.h"
-#include <pthread.h>
-#include <sys/uio.h>
 
 // TODO: Add ocasional pid clean-up, this needs to be done for the hashmap and
 // cgroups!
@@ -24,13 +25,13 @@
 // daemon_proc_map_val_t
 typedef struct daemon_p_info_entry {
     pid_t pid;
-    struct daemon_proc_map_val_t proc_info;
+    daemon_proc_map_val_t proc_info;
     UT_hash_handle hh;
 } daemon_p_info_entry;
 
 // Struct holding mostly stuff that would need to be global variables
 // TODO: Keep only the file descriptors of the map instead of the skel
-typedef struct env {
+typedef struct env_t {
     int trust_engine_sock_fd;
     int sandbox_sock_fd;
     int ignore_pids_map_fd;
@@ -40,7 +41,7 @@ typedef struct env {
 
     daemon_p_info_entry* p_info_map;  // Userspace only map
     struct pollfd timers[2];  // [0] is ringbuffer, [1] is the send timer
-} env;
+} env_t;
 
 int create_ms_timer(int interval_ms) {
     int tfd = timerfd_create(CLOCK_MONOTONIC, 0);
@@ -81,7 +82,6 @@ daemon_p_info_entry* get_daemon_p_info_entry(daemon_p_info_entry** p_info_map,
     return entry;
 }
 
-
 int update_trust_score(int trust_score_fd, pid_t pid, uint16_t score) {
     // TODO: Check that it is in the user space map(cause the proc might be
     // already dead)
@@ -110,7 +110,7 @@ int filter_pid(int ignore_pids_map_fd, pid_t pid) {
 // Returns the trust score/category
 // Possible bug if the category/trust score is 0 it will be confused with
 // SUCCESS_CODE
-int send_metrics_to_trust(const env* e,
+int send_metrics_to_trust(const env_t* e,
                           const struct proc_info_t* proc_usage) {
     struct proc_info_t proc_usage_net = proc_info_to_net(proc_usage);
 
@@ -135,7 +135,7 @@ int send_metrics_to_trust(const env* e,
     return category;
 }
 
-int send_trust_score_to_sandbox(const env* e,
+int send_trust_score_to_sandbox(const env_t* e,
                                 const struct proc_trust_score_t* entry) {
     struct proc_trust_score_t entry_ns = ts_entry_to_net(entry);
     if (send(e->sandbox_sock_fd, &entry_ns, sizeof(entry_ns), 0) < 0) {
@@ -145,14 +145,14 @@ int send_trust_score_to_sandbox(const env* e,
     return SUCCESS_CODE;
 }
 
-int handle_ev_openat(env* env, open_unlink_event_t* data) {
+int handle_ev_openat(env_t* env, open_unlink_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, PATH: %s\n",
            event_t_to_string(data->id), data->pid, data->path);
 
     return SUCCESS_CODE;
 }
 
-int handle_ev_unlinkat(env* env, open_unlink_event_t* data) {
+int handle_ev_unlinkat(env_t* env, open_unlink_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, PATH: %s\n",
            event_t_to_string(data->id), data->pid, data->path);
 
@@ -161,28 +161,28 @@ int handle_ev_unlinkat(env* env, open_unlink_event_t* data) {
 
 // TODO: We could also track similar renames like going from file.txt to
 // file_enc.txt, helps with ransomware
-int handle_ev_renameat2(env* env, rename_event_t* data) {
+int handle_ev_renameat2(env_t* env, rename_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, OLD_PATH: %s, NEW_PATH: %p\n",
            event_t_to_string(data->id), data->pid, data->old_path,
            data->new_path);
     return SUCCESS_CODE;
 }
 
-int handle_ev_connect(env* env, net_event_t* data) {
+int handle_ev_connect(env_t* env, net_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d, ", event_t_to_string(data->id),
            data->pid);
     print_addr_unpacked(data->ip, data->port);
     return SUCCESS_CODE;
 }
 
-int handle_ev_accept(env* env, net_event_t* data) {
+int handle_ev_accept(env_t* env, net_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d\n", event_t_to_string(data->id),
            data->pid);
     // print_addr_unpacked(data->ip, data->port);
     return SUCCESS_CODE;
 }
 
-int handle_ev_clone(env* env, proc_event_t* data) {
+int handle_ev_clone(env_t* env, proc_event_t* data) {
     char* clone_type;
     if (data->is_thread)
         clone_type = "THREAD";
@@ -194,14 +194,14 @@ int handle_ev_clone(env* env, proc_event_t* data) {
     return SUCCESS_CODE;
 }
 
-int handle_ev_exec(env* env, proc_event_t* data) {
+int handle_ev_exec(env_t* env, proc_event_t* data) {
     printf("[EVENT]: name: %s, PID: %d\n", event_t_to_string(data->id),
            data->pid);
     return SUCCESS_CODE;
 }
 
 int handle_event(void* ctx, void* data, size_t data_sz) {
-    env* e_ctx = (env*)ctx;
+    env_t* e_ctx = (env_t*)ctx;
     event_t* e_type = (event_t*)data;
     switch (*e_type) {
         case SYSCALL_OPENAT:
@@ -314,7 +314,7 @@ int set_daemon_proc_metrics(pid_t pid, daemon_proc_map_val_t* metrics) {
     return SUCCESS_CODE;
 }
 
-int cleanup_socks(env* e) {
+int cleanup_socks(env_t* e) {
     close(e->trust_engine_sock_fd);
     close(e->sandbox_sock_fd);
     return SUCCESS_CODE;
@@ -334,8 +334,7 @@ bool is_kernel_thread(int pid) {
     return (first_char == EOF);
 }
 
-int talk_to_trust_and_sandbox(const env* e,
-                              const proc_info_t* proc_info) {
+int talk_to_trust_and_sandbox(const env_t* e, const proc_info_t* proc_info) {
     // Send metrics and get trust score
     int trust_score = send_metrics_to_trust(e, proc_info);
     update_trust_score(e->trust_score_map_fd, proc_info->pid, trust_score);
@@ -352,7 +351,7 @@ int talk_to_trust_and_sandbox(const env* e,
 
 // Scans proc for userspace processes, reads their usage info, and talks with
 // trust and sandbox
-int run(env* e) {
+int run(env_t* e) {
     printf("Sending information about all processes...\n");
     printf("-------------------------------\n");
 
@@ -429,23 +428,22 @@ uint32_t get_max_entries_by_fd(int map_fd) {
 
 // Reads up to "len" bytes from /proc/[pid]/cmdline into "buf"
 // On failure, buf remains unchanged and FAIL_CODE is returned
-int get_proc_cmd(pid_t pid, char* buf, size_t len){
+int get_proc_cmd(pid_t pid, char* buf, size_t len) {
     char path[64];
     snprintf(path, sizeof(path), "/proc/%d/cmdline", pid);
-    
-    FILE *f = fopen(path, "r");
+
+    FILE* f = fopen(path, "r");
     if (f) {
         size_t n = fread(buf, 1, len - 1, f);
         if (n > 0) {
             buf[n] = '\0';
-            // cmdline separates args with \0; replace them with spaces for readability
-            for(size_t i=0; i<n-1; i++)
-                if(buf[i] == '\0')
-                    buf[i] = ' ';
+            // cmdline separates args with \0; replace them with spaces for
+            // readability
+            for (size_t i = 0; i < n - 1; i++)
+                if (buf[i] == '\0') buf[i] = ' ';
         }
         fclose(f);
-    }
-    else{
+    } else {
         buf[0] = '\0';
         perror("[WARN]: get_proc_cmd: fopen");
         return FAIL_CODE;
@@ -472,7 +470,7 @@ int send_batch_vectored_cli(int socket_fd, vector_cli_proc_info_t* buffer) {
     // Send both in one syscall
     ssize_t n = writev(socket_fd, iov, vec_count);
 
-    if (n < 0){
+    if (n < 0) {
         perror("send_batch_vectored: writev failed");
         return FAIL_CODE;
     }
@@ -480,25 +478,26 @@ int send_batch_vectored_cli(int socket_fd, vector_cli_proc_info_t* buffer) {
     return SUCCESS_CODE;
 }
 
-// Iterates over the trust score map and stores each entry in an dynamically allocated buffer (with extra info for cli)
-// The returned buffer is the caller's responsability to free
-vector_cli_proc_info_t get_cli_proc_info_vec(int trust_score_map_fd){
+// Iterates over the trust score map and stores each entry in an dynamically
+// allocated buffer (with extra info for cli) The returned buffer is the
+// caller's responsability to free
+vector_cli_proc_info_t get_cli_proc_info_vec(int trust_score_map_fd) {
     // Get max entries for the map
     uint32_t max_entries = get_max_entries_by_fd(trust_score_map_fd);
 
     // Set default value if it failed
-    if (max_entries == 0)
-        max_entries = 2000;
+    if (max_entries == 0) max_entries = 2000;
 
     // Vector with all information about procs that will be sent to cli
-    vector_cli_proc_info_t buffer = {.size=0, .data=malloc(sizeof(cli_proc_info_t) * max_entries)};
+    vector_cli_proc_info_t buffer = {
+        .size = 0, .data = malloc(sizeof(cli_proc_info_t) * max_entries)};
 
-    if (buffer.data == NULL){
+    if (buffer.data == NULL) {
         perror("get_cli_proc_info_vec: malloc");
         return buffer;
     }
 
-    // Needed to iterate over map 
+    // Needed to iterate over map
     pid_t lookup_key, next_key;
     void* cur_key = NULL;
 
@@ -506,8 +505,10 @@ vector_cli_proc_info_t get_cli_proc_info_vec(int trust_score_map_fd){
 
     // Iterate over each element and "add" it to the array
     while (bpf_map_get_next_key(trust_score_map_fd, cur_key, &next_key) == 0) {
-        if (bpf_map_lookup_elem(trust_score_map_fd, &next_key, &trust_score) == 0) {
-            cli_proc_info_t cli_proc_info = {.trust_score=trust_score, .pid=next_key};
+        if (bpf_map_lookup_elem(trust_score_map_fd, &next_key, &trust_score) ==
+            0) {
+            cli_proc_info_t cli_proc_info = {.trust_score = trust_score,
+                                             .pid = next_key};
             get_proc_cmd(next_key, cli_proc_info.cmd, MAX_PROC_CMD_SIZE);
             buffer.data[buffer.size++] = cli_proc_info;
 
@@ -519,14 +520,16 @@ vector_cli_proc_info_t get_cli_proc_info_vec(int trust_score_map_fd){
     }
 
     if (errno != ENOENT) {
-        fprintf(stderr, "get_cli_proc_info_vec: Error iterating map: %s\n", strerror(errno));
+        fprintf(stderr, "get_cli_proc_info_vec: Error iterating map: %s\n",
+                strerror(errno));
     }
 
     return buffer;
 }
 
-// Reads the trust_score bpf map and sends the "sandboxed" processes to the the cli
-int handle_get_sandboxed(int trust_score_map_fd, int conn_fd){
+// Reads the trust_score bpf map and sends the "sandboxed" processes to the the
+// cli
+int handle_get_sandboxed(int trust_score_map_fd, int conn_fd) {
     vector_cli_proc_info_t buffer = get_cli_proc_info_vec(trust_score_map_fd);
     int err = send_batch_vectored_cli(conn_fd, &buffer);
 
@@ -535,45 +538,43 @@ int handle_get_sandboxed(int trust_score_map_fd, int conn_fd){
 }
 
 // TODO
-int handle_unsandbox(int conn_fd, pid_t pid){
+int handle_unsandbox(int conn_fd, pid_t pid) {}
 
-}
+void* handle_cli_queries(void* args) {
+    env_t* e = args;
 
-void* handle_cli_queries(void* args){
-    env* e = args;
-    
     // Inititalize server
     int server_fd = init_server(COMM_ADDR, CLI_PORT);
-    if (server_fd < 0)
-        return NULL;
-    
+    if (server_fd < 0) return NULL;
+
     printf("[INFO]: Listening for cli queries\n");
     struct sockaddr_in address;
     int addrlen = sizeof(address);
 
     // Listen for new connections
-    while (true){
-        int conn_fd = accept(server_fd, (struct sockaddr*)&address, (socklen_t*)&addrlen);
-        if (conn_fd < 0){
+    while (true) {
+        int conn_fd =
+            accept(server_fd, (struct sockaddr*)&address, (socklen_t*)&addrlen);
+        if (conn_fd < 0) {
             perror("[WARN]: handle_cli_queries: accept");
             continue;
         }
         printf("[INFO] Accepted new connection: ");
         print_addr_packed(&address);
-        
+
         // Listen for queries
         cli_query_t cli_query;
         int bytes_recv = recv(conn_fd, &cli_query, sizeof(cli_query), 0);
-        if (bytes_recv < 0){
+        if (bytes_recv < 0) {
             perror("[WARN]: handle_cli_queries: recv");
             close(conn_fd);
             continue;
         }
-        
+
         printf("[INFO]: Recv new query: %d\n", cli_query.cmd);
 
         // Interpret query
-        switch (cli_query.cmd){
+        switch (cli_query.cmd) {
             case CLI_GET_SANDBOXED:
                 handle_get_sandboxed(e->trust_score_map_fd, conn_fd);
                 break;
@@ -581,7 +582,8 @@ void* handle_cli_queries(void* args){
                 handle_unsandbox(conn_fd, cli_query.pid);
                 break;
             default:
-                printf("[WARN]: handle_cli_queries: unknown cli command: %d\n", cli_query.cmd);
+                printf("[WARN]: handle_cli_queries: unknown cli command: %d\n",
+                       cli_query.cmd);
         }
 
         close(conn_fd);
@@ -591,7 +593,7 @@ void* handle_cli_queries(void* args){
 }
 
 int main() {
-    env my_env;
+    env_t my_env;
 
     // Setup sockets for trust engine and sandbox
     my_env.trust_engine_sock_fd = init_socket(COMM_ADDR, TRUST_PORT);
@@ -619,7 +621,6 @@ int main() {
     if (get_and_filter_pid(my_env.ignore_pids_map_fd, my_env.sandbox_sock_fd))
         return FAIL_CODE;
 
-    // Attack skel
     main_bpf__attach(skel);
 
     // Set-up ringbuffer timer
@@ -627,25 +628,19 @@ int main() {
     my_env.timers[0].events = POLLIN;
 
     // Set up timer for sending data
-    my_env.timers[1].fd = create_ms_timer(SEND_DATA_PERIOD);
+    my_env.timers[1].fd = create_ms_timer(SEND_DATA_PERIOD_MS);
     my_env.timers[1].events = POLLIN;
 
-    // Create ring buffer
-    struct ring_buffer* rb =
-        ring_buffer__new(my_env.timers[0].fd, handle_event,
-                         &my_env,  // This becomes 'ctx' in the handler
-                         NULL);
-    
+    ring_buffer__new(my_env.timers[0].fd, handle_event,
+                     &my_env,  // This becomes 'ctx' in the handler
+                     NULL);
+
     // Create thread for cli discussion
     pthread_t thread;
     pthread_create(&thread, NULL, handle_cli_queries, &my_env);
 
     // Poll for events
     while (poll(my_env.timers, 2, -1) > 0) {
-        // Poll ringbuffer for events
-        // if (my_env.timers[0].revents & POLLIN)
-        //     ring_buffer__consume(rb);
-
         // Communicate to the other engines
         if (my_env.timers[1].revents & POLLIN) {
             run(&my_env);
@@ -655,9 +650,9 @@ int main() {
             read(my_env.timers[1].fd, &expirations, sizeof(expirations));
         }
     }
-    
+
     int err = pthread_join(thread, NULL);
-    if (err){
+    if (err) {
         perror("main: pthread_join");
     }
 
