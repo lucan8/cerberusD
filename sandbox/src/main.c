@@ -2,7 +2,7 @@
 #include <errno.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-
+#include <pthread.h>
 #include "../../util/util.h"
 
 // BOTH THROTTLE AND UNTHROTTLE ARE BASED ON THE IDEEA OF KEEPING EACH PROCESS
@@ -238,6 +238,50 @@ int cleanup(char* root_dir) {
     return SUCCESS_CODE;
 }
 
+void* handle_cli_event(void* data){
+    // Inititalize server
+    int server_fd = init_server(COMM_ADDR, SANDBOX_CLI_PORT);
+    if (server_fd < 0) return NULL;
+
+    printf("[INFO]: Listening for cli queries\n");
+    struct sockaddr_in address;
+    int addrlen = sizeof(address);
+
+    // Listen for new connections
+    while (1) {
+        int conn_fd =
+            accept(server_fd, (struct sockaddr*)&address, (socklen_t*)&addrlen);
+        if (conn_fd < 0) {
+            perror("[WARN]: handle_cli_queries: accept");
+            continue;
+        }
+        printf("[INFO] Accepted new connection: ");
+        print_addr_packed(&address);
+
+        // Listen for queries
+        cli_query_t cli_query;
+        int bytes_recv = recv(conn_fd, &cli_query, sizeof(cli_query), 0);
+        if (bytes_recv < 0) {
+            perror("[WARN]: handle_cli_queries: recv");
+            close(conn_fd);
+            continue;
+        }
+
+        printf("[INFO]: Recv new query: %d\n", cli_query.cmd);
+
+        // Interpret query
+        switch (cli_query.cmd) {
+            case CLI_UNSANDBOX:
+                unthrottle_process(cli_query.pid);
+                break;
+            default:
+                printf("[WARN]: handle_cli_queries: unknown cli command: %d\n",
+                       cli_query.cmd);
+        }
+        close(conn_fd);
+    }
+}
+
 int main() {
     if (init_parent_cgroup() < 0) return FAIL_CODE;
 
@@ -247,6 +291,16 @@ int main() {
     if (send_pid_for_filter(sock_fd, getpid())) return -1;
 
     printf("Pid ignored successfully!\n");
+    
+    // DELETE THIS
+    throttle_process(1);
+    // Create thread for cli
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, handle_cli_event, NULL)){
+        perror("main: pthread_create");
+        return FAIL_CODE;
+    }
+
     printf("Waiting for messages from main daemon...\n");
 
     size_t layer1_thr = 125;
@@ -271,6 +325,11 @@ int main() {
             printf("\n------------------------\n");
         }
     }
+    int err = pthread_join(thread, NULL);
+    if (err) {
+        perror("main: pthread_join");
+    }
+
     cleanup(PARENT_CGROUP_PATH);
     return SUCCESS_CODE;
 }

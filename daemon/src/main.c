@@ -539,8 +539,20 @@ int handle_get_sandboxed(int trust_score_map_fd, int conn_fd) {
     return err;
 }
 
-// TODO
-int handle_unsandbox(int conn_fd, pid_t pid) {}
+// Redirects the query to the sandbox
+int handle_unsandbox(const cli_query_t* query) {
+    int socket_fd = init_socket(COMM_ADDR, SANDBOX_CLI_PORT);
+    if (socket_fd < 0)
+        return FAIL_CODE;
+    
+    int bytes_sent = send(socket_fd, query, sizeof(query), 0);
+    if (bytes_sent < 0){
+        perror("[WARN]: handle_unsandbox: send");
+        return FAIL_CODE;
+    }
+
+    return SUCCESS_CODE;
+}
 
 void* handle_cli_queries(void* args) {
     env_t* e = args;
@@ -581,7 +593,7 @@ void* handle_cli_queries(void* args) {
                 handle_get_sandboxed(e->trust_score_map_fd, conn_fd);
                 break;
             case CLI_UNSANDBOX:
-                handle_unsandbox(conn_fd, cli_query.pid);
+                handle_unsandbox(&cli_query);
                 break;
             default:
                 printf("[WARN]: handle_cli_queries: unknown cli command: %d\n",
@@ -639,7 +651,15 @@ int main() {
 
     // Create thread for cli discussion
     pthread_t thread;
-    pthread_create(&thread, NULL, handle_cli_queries, &my_env);
+    if (pthread_create(&thread, NULL, handle_cli_queries, &my_env)){
+        perror("main: pthread_create");
+        return FAIL_CODE;
+    }
+
+    //DELETE THIS
+    // cli_query_t cli_query = {.pid=1, .cmd="systemd"};
+    // handle_unsandbox(&cli_query);
+    while(true);
 
     // Poll for events
     while (poll(my_env.timers, 2, -1) > 0) {

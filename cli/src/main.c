@@ -175,12 +175,12 @@ int main(int argc, char *argv[]) {
         char *endptr;
 
         uint32_t pid = strtol(raw_pid, &endptr, 10);
-
         if (raw_pid == endptr) {
             printf("Error: PID is not a number.\n");
             printf("Use: cerberusd help\n");
             return 1;
         }
+        rescue_proc(pid);
     }
     return 0;
 }
