@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <errno.h>
 
 #include "defs.h"
 
@@ -123,6 +124,19 @@ int is_file_empty(char* file_path) {
     close(fd);
 
     return bytes_read == 0;
+}
+
+int directory_exists(char* dir_name){
+    DIR* dir = opendir(dir_name);
+    if (dir) {
+        closedir(dir);
+        return 1;
+    } else if (ENOENT == errno) {
+        return 0;
+    } else {
+        perror("directory_exists: opendir");
+        return FAIL_CODE;
+    }
 }
 
 // Returns the value associate with arg key found in file at arg path

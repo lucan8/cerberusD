@@ -49,6 +49,7 @@ const int RB_POLL_PERIOD_MS = 100;
 const int TRUST_PORT = 9302;
 const int SANDBOX_PORT = 9304;
 const int CLI_PORT = 9305;
+const int SANDBOX_CLI_PORT = 9306;
 const char COMM_ADDR[] = "127.0.0.1";
 
 // Cgroup stuff
@@ -98,6 +99,11 @@ typedef struct proc_trust_score_t {
     pid_t pid;
     uint16_t score;
 } proc_trust_score_t;
+
+typedef struct trust_score_t{
+    uint16_t score;
+    uint8_t is_sandboxed;
+} trust_score_t;
 
 typedef struct cli_proc_info_t {
     pid_t pid;

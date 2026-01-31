@@ -102,12 +102,9 @@ void print_procs() {
            "Command");
     printf("------------------------------------------------------------\n");
 
-    const uint8_t layer1_thr = 125;
     for (size_t i = 0; i < proc_count; i++) {
-        if (procs[i].trust_score > layer1_thr) {
-            printf("%-10d %-15d %-15s %-20.20s...\n", procs[i].pid,
-                   procs[i].trust_score, "[Layer 1]", procs[i].cmd);
-        }
+        printf("%-10d %-15d %-15s %-20.20s...\n", procs[i].pid,
+                procs[i].trust_score, "[Layer 1]", procs[i].cmd);
     }
 
     free(procs);
@@ -175,12 +172,12 @@ int main(int argc, char *argv[]) {
         char *endptr;
 
         uint32_t pid = strtol(raw_pid, &endptr, 10);
-
         if (raw_pid == endptr) {
             printf("Error: PID is not a number.\n");
             printf("Use: cerberusd help\n");
             return 1;
         }
+        rescue_proc(pid);
     }
     return 0;
 }
