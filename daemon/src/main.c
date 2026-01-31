@@ -35,9 +35,10 @@ typedef struct daemon_p_info_entry {
 struct env {
     int trust_engine_sock_fd;
     int sandbox_sock_fd;
+    int ignore_pids_map_fd;
+    int trust_score_map_fd;
 
     struct main_bpf* skel;
-    int ignore_pids_map_fd;
     int proc_info_map_fd;  // Map from ebpf
 
     daemon_p_info_entry* p_info_map;  // Userspace only map
@@ -109,38 +110,15 @@ daemon_p_info_entry* get_daemon_p_info_entry(daemon_p_info_entry** p_info_map,
     return entry;
 }
 
-// Userspace function for getting the value found in map represented by fd at
-// key pid Also creates the entry if needed out_val should be empty (zeroed),
-// otherwise you are gonna get garbage for new entries
-int get_proc_map_val(int fd, pid_t pid, bpf_proc_map_val_t* out_val) {
-    // Populate out_val
-    int err = bpf_map_lookup_elem(fd, &pid, out_val);
 
-    if (err) {
-        if (errno == ENOENT) {  // Create new entry
-            bpf_proc_map_val_t init = {};
-            bpf_map_update_elem(fd, &pid, &init, BPF_ANY);
-        } else {  // Plain ol erorrs
-            perror("get_proc_map_val: bpf_map_lookup_elem");
-        }
-    }
-
-    return err;
-}
-
-int update_trust_score(int proc_info_fd, pid_t pid, uint16_t score) {
+int update_trust_score(int trust_score_fd, pid_t pid, uint16_t score) {
     // TODO: Check that it is in the user space map(cause the proc might be
     // already dead)
 
-    // Get value at pid and set new score
-    bpf_proc_map_val_t proc_info = {};
-    get_proc_map_val(proc_info_fd, pid, &proc_info);
-    proc_info.score = score;
-
     // Update the bpf map
-    int err = bpf_map_update_elem(proc_info_fd, &pid, &proc_info, BPF_ANY);
+    int err = bpf_map_update_elem(trust_score_fd, &pid, &score, BPF_ANY);
     if (err)
-        perror("Failed to update trust score map");
+        perror("[ERROR]: update_trust_score: bpf_map_update_elem");
     else
         printf("[DEBUG]: PID: %d, SCORE: %d\n", pid, score);
     return err;
@@ -182,7 +160,6 @@ int send_metrics_to_trust(const struct env* e,
 
     // Update bpf map
     category = ntohl(category);
-    update_trust_score(e->proc_info_map_fd, proc_usage->pid, category);
 
     return category;
 }
@@ -416,6 +393,7 @@ int talk_to_trust_and_sandbox(const struct env* e,
                               const proc_info_t* proc_info) {
     // Send metrics and get trust score
     int trust_score = send_metrics_to_trust(e, proc_info);
+    update_trust_score(e->trust_score_map_fd, proc_info->pid, trust_score);
 
     // Send trust score to sandbox daemon
     if (trust_score > 0) {
@@ -504,6 +482,7 @@ int main() {
     my_env.skel = skel;
     my_env.ignore_pids_map_fd = bpf_map__fd(skel->maps.ignored_pids);
     my_env.proc_info_map_fd = bpf_map__fd(skel->maps.proc_info);
+    my_env.trust_score_map_fd = bpf_map__fd(skel->maps.trust_scores);
     my_env.p_info_map = NULL;
     // my_env.sens_path_set = NULL;
     // if (load_sensitive_paths(&my_env.sens_path_set, SENS_FILES_PATH)){
