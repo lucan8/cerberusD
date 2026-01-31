@@ -57,21 +57,21 @@ PROCESS_TRAITS = 18  # 5 (Daemon) + 13 (BPF) = 18 traits. PID is excluded from f
 EMA_ALPHA = 0.3
 EPS = 1e-2
 
-N_CLUSTERS = 5
+N_CLUSTERS = 4
 
 SOCK_HOST = "127.0.0.1"
 SOCK_PORT = 9302
 RECV_BYTE_COUNT = 4096
 
-LOG_PATH = "../logs/anomaly_scores.txt"
-ANOMALY_THRESHOLD = 2
-LOG_AVG_SCORE_INTERVAL = 30  # seconds
+LOG_PATH = '../logs/anomaly_scores.txt'
+ANOMALY_THRESHOLD = 1.25
+LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
 # EMA - 2.5, IF - 0.7, 0 for debug purposes
-EMA_THRESHOLD = 0
-IF_THRESHOLD = 0  # technically takes values between 0-1, for scikit learns implementation its different TODO
-ESCALATION_COUNT = 3
-ESCALATION_WINDOW = 30  # seconds
+EMA_THRESHOLD = 0.5
+IF_THRESHOLD = 0.5  # technically takes values between 0-1, for scikit learns implementation its different TODO
+ESCALATION_COUNT = 1
+ESCALATION_WINDOW = 10 # seconds
 
 RETRAIN_WINDOW = 30  # seconds
 retrain_samples = defaultdict(deque)
@@ -274,4 +274,4 @@ if __name__ == "__main__":
             # Log anomaly
             logger.log_anomaly(event.pid, event.cmd, cluster_id, final_score)
             # The final score is cast to int as that is the expected type of the daemon
-            conn.send(struct.pack("!i", int(final_score)))
+            conn.send(struct.pack("!i", int(final_score * 100)))

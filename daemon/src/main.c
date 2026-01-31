@@ -283,24 +283,25 @@ uint64_t get_io_value(int pid, const char* field) {
 int set_daemon_proc_metrics(pid_t pid, daemon_proc_map_val_t* metrics) {
     char path[256];
 
-    // Get memory (RSS) from /proc/[pid]/status
-    // TODO: There might be a diff file that contains the same info with faster
-    // access time!
-    snprintf(path, sizeof(path), "/proc/%d/status", pid);
-    metrics->mem = get_value_from_file(path, "VmRSS:");
-
-    // Get CPU (utime + stime) from /proc/[pid]/stat
+    // Get CPU (utime + stime) and RSS from /proc/[pid]/stat
     snprintf(path, sizeof(path), "/proc/%d/stat", pid);
     FILE* fp = fopen(path, "r");
     if (fp) {
         unsigned long utime, stime;
-        // We need fields 14 and 15. We skip the first 13 fields.
-        if (fscanf(
-                fp,
-                "%*d %*s %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu",
-                &utime, &stime) == 2) {
+        unsigned long rss_pages;
+        long page_size = sysconf(_SC_PAGESIZE); // Get system page size (usually 4096)
+
+        // We skip 13 fields, capture 14 & 15, skip 8 more, then capture 24
+        if (fscanf(fp, 
+            "%*d %*s %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu %*d %*d %*d %*d %*d %*d %*d %*d %lu", 
+            &utime, &stime, &rss_pages) == 3) {
+            
             metrics->cpu_user = utime;
             metrics->cpu_sys = stime;
+            
+            // Convert pages to Kilobytes to match the VmRSS from /proc/pid/status
+            metrics->mem = (rss_pages * page_size) / 1024;
+            printf("MEMORY: %d\n", metrics->mem);
         }
         fclose(fp);
     } else {
@@ -379,11 +380,12 @@ int run(env_t* e) {
             // Get difference and update
             daemon_proc_map_val_t daemon_diff = metrics_diff_daemon(
                 &daemon_proc_info->proc_info, &new_daemon_proc_info);
+            daemon_diff.mem = new_daemon_proc_info.mem;
             metrics_copy_daemon(&new_daemon_proc_info,
                                 &daemon_proc_info->proc_info);
 
             // Merge them together
-            proc_info_t proc_info;
+            proc_info_t proc_info = {};
             proc_info.pid = next_key;
             merge_daemon_and_bpf_metrics(&daemon_diff, &bpf_proc_info,
                                          &proc_info);

@@ -249,12 +249,13 @@ int main() {
     printf("Pid ignored successfully!\n");
     printf("Waiting for messages from main daemon...\n");
 
-    size_t layer1_thr = 2;
+    size_t layer1_thr = 125;
     while (1) {
         // Get pid and trust score from main daemon
         struct proc_trust_score_t entry;
         if (recv(sock_fd, &entry, sizeof(entry), 0) <= 0) {
             perror("Receive main daemon failed");
+            cleanup(PARENT_CGROUP_PATH);
             return FAIL_CODE;
         }
 
@@ -266,9 +267,10 @@ int main() {
             printf("Applying layer1 protection to PID %d...\n", entry.pid);
 
             throttle_process(entry.pid);
-            unthrottle_process(entry.pid);
+            // unthrottle_process(entry.pid);
             printf("\n------------------------\n");
         }
     }
-    // cleanup(PARENT_CGROUP_PATH);
+    cleanup(PARENT_CGROUP_PATH);
+    return SUCCESS_CODE;
 }
