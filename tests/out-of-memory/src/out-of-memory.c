@@ -3,6 +3,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(){
     printf("PID: %d\n", getpid());
@@ -10,14 +11,26 @@ int main(){
 
     // Don't make this too large or you are going to waste all your memory
     // and freeze your computer! Also don't run this forever!
+
     int malloc_count = 100;
+    size_t chunk_size = 50 * 1024 * 1024; // 50MB per step
+
     while (1){
         x[0] = 1;
 
-        char* y;
-        if (malloc_count-- > 0)
-            y = malloc(sizeof(char));
+        char* memory = malloc(chunk_size);
+        if (memory == NULL) {
+            perror("malloc failed");
+            return 1;
+        }
 
+        // IMPORTANT: We must write to the memory to "fault" the pages into RSS
+        // memset ensures every page in this chunk is backed by physical RAM
+        memset(memory, 1, chunk_size);
+
+        if (memory[0] + memory[chunk_size - 1] > 0) {
+            // Just a dummy check
+        }
         int fd1 = open("./bin/out-of-memory", O_RDONLY);
         if (fd1 < 0){
             perror("open");
@@ -32,5 +45,6 @@ int main(){
 
         close(fd1);
         close(fd2);
+        sleep(1);
     }
 }

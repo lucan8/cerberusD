@@ -255,6 +255,7 @@ int main() {
         struct proc_trust_score_t entry;
         if (recv(sock_fd, &entry, sizeof(entry), 0) <= 0) {
             perror("Receive main daemon failed");
+            cleanup(PARENT_CGROUP_PATH);
             return FAIL_CODE;
         }
 
@@ -271,4 +272,5 @@ int main() {
         }
     }
     cleanup(PARENT_CGROUP_PATH);
+    return SUCCESS_CODE;
 }

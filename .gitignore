@@ -9,3 +9,4 @@ trust/models
 **/build*/
 daemon/src/main.skel.h
 **/**/*__pycache__
+logs/
