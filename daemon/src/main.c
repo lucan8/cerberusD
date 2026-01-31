@@ -541,12 +541,12 @@ int handle_unsandbox(int conn_fd, pid_t pid){
 
 void* handle_cli_queries(void* args){
     env* e = args;
-    
+
     // Inititalize server
     int server_fd = init_server(COMM_ADDR, CLI_PORT);
     if (server_fd < 0)
         return NULL;
-    
+
     printf("[INFO]: Listening for cli queries\n");
     struct sockaddr_in address;
     int addrlen = sizeof(address);
@@ -560,7 +560,7 @@ void* handle_cli_queries(void* args){
         }
         printf("[INFO] Accepted new connection: ");
         print_addr_packed(&address);
-        
+
         // Listen for queries
         cli_query_t cli_query;
         int bytes_recv = recv(conn_fd, &cli_query, sizeof(cli_query), 0);
@@ -569,7 +569,7 @@ void* handle_cli_queries(void* args){
             close(conn_fd);
             continue;
         }
-        
+
         printf("[INFO]: Recv new query: %d\n", cli_query.cmd);
 
         // Interpret query
@@ -635,7 +635,6 @@ int main() {
         ring_buffer__new(my_env.timers[0].fd, handle_event,
                          &my_env,  // This becomes 'ctx' in the handler
                          NULL);
-    
     // Create thread for cli discussion
     pthread_t thread;
     pthread_create(&thread, NULL, handle_cli_queries, &my_env);
@@ -655,7 +654,7 @@ int main() {
             read(my_env.timers[1].fd, &expirations, sizeof(expirations));
         }
     }
-    
+
     int err = pthread_join(thread, NULL);
     if (err){
         perror("main: pthread_join");
