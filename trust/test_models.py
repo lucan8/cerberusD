@@ -5,6 +5,46 @@ from sklearn.cluster import MiniBatchKMeans
 from sklearn.ensemble import IsolationForest
 from logger import *
 
+class FeatureNormalizer:
+
+    def __init__(self, features_count, alpha=0.01):
+        self.features_count = features_count
+        self.mean = np.zeros(features_count, dtype=np.float32)
+        self.var = np.ones(features_count, dtype=np.float32)
+        self.alpha = alpha
+        self.initialized = False
+
+    def update(self, x):
+        if not self.initialized:
+            self.mean = x.copy()
+            self.var = np.ones(self.features_count, dtype=np.float32)
+            self.initialized = True
+            return
+
+        delta = x - self.mean
+        self.mean += self.alpha * delta
+        self.var = (1 - self.alpha) * self.var + self.alpha * (delta ** 2)
+
+    def normalize(self, x):
+        return (x - self.mean) / (np.sqrt(self.var) + EPS)
+    
+
+def preprocess_features(features):
+    x = features.copy()
+
+    # Log only the heavy-tailed fields
+    LOG_INDICES = [
+        2,  # mem
+        3, 4,  # io_read, io_write
+        14, 15, 16, 17  # tcp/udp byte counts
+    ]
+
+    for i in LOG_INDICES:
+        x[i] = np.log1p(x[i])
+
+    return x
+
+
 # CONFIG
 PROCESS_TRAITS = 18           # 5 (Daemon) + 13 (BPF) = 18 traits. PID is excluded from features.
 EMA_ALPHA = 0.3
@@ -21,8 +61,9 @@ LOG_PATH = '../logs/anomaly_scores.txt'
 ANOMALY_THRESHOLD = 3
 LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
-EMA_THRESHOLD = 2.5
-IF_THRESHOLD = 0.7 # technically takes values between 0-1, for scikit learns implementation its different TODO
+# EMA - 2.5, IF - 0.7, 0 for debug purposes
+EMA_THRESHOLD = 0
+IF_THRESHOLD = 0 # technically takes values between 0-1, for scikit learns implementation its different TODO
 ESCALATION_COUNT = 3
 ESCALATION_WINDOW = 60 # seconds
 
@@ -42,6 +83,7 @@ if_fit_buffer = []
 IF_BATCH = 64
 
 logger = Logger(LOG_PATH, ANOMALY_THRESHOLD, EMA_THRESHOLD, IF_THRESHOLD, LOG_AVG_SCORE_INTERVAL)
+normalizer = FeatureNormalizer(PROCESS_TRAITS)
 
 # EVENT STRUCT
 class Event:
@@ -95,9 +137,12 @@ with conn:
         if not data:
             break
 
-        event = Event().from_bytes(data)        
-        x = event.features
         now = time.time()
+        # Preprocess and normalize received features
+        event = Event().from_bytes(data)        
+        raw_x = preprocess_features(event.features)
+        normalizer.update(raw_x)
+        x = normalizer.normalize(raw_x)        
     
         # Train KMeans incrementally
         cluster_fit_buffer.append(x)
