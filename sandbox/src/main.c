@@ -249,7 +249,7 @@ int main() {
     printf("Pid ignored successfully!\n");
     printf("Waiting for messages from main daemon...\n");
 
-    size_t layer1_thr = 70;
+    size_t layer1_thr = 2;
     while (1) {
         // Get pid and trust score from main daemon
         struct proc_trust_score_t entry;
@@ -261,8 +261,8 @@ int main() {
         entry = ts_entry_from_net(&entry);
         printf("Received PID: %d, SCORE: %d\n", entry.pid, entry.score);
 
-        // Below first threshold, throttle (also unthrottle in dev stage)
-        if (entry.score < layer1_thr) {
+        // Above first threshold, throttle (also unthrottle in dev stage)
+        if (entry.score > layer1_thr) {
             printf("Applying layer1 protection to PID %d...\n", entry.pid);
 
             throttle_process(entry.pid);
