@@ -28,5 +28,5 @@ jobs:
       run: make build
 
     - name: Run tests
-      run: echo "TODO"
+      run: make test
 

@@ -5,6 +5,9 @@ SUBDIRS := monitor daemon sandbox
 build:
 	@for dir in $(SUBDIRS); do $(MAKE) -C $$dir build || exit 1; done
 
+test:
+	@for dir in $(SUBDIRS) trust; do $(MAKE) -C $$dir test || exit 1; done
+
 load-monitor:
 	cd monitor && make load
 

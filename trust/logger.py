@@ -2,17 +2,25 @@ import time
 import threading
 from collections import defaultdict, deque
 
+
 class Logger:
-    def __init__(self, log_path, anomaly_threshold, EMA_threshold, IF_threshold, logged_avg_interval):
+    def __init__(
+        self,
+        log_path,
+        anomaly_threshold,
+        EMA_threshold,
+        IF_threshold,
+        logged_avg_interval,
+    ):
         self.log = open(log_path, "w", buffering=1)  # line-buffered
-        self.anomaly_threshold = anomaly_threshold        
+        self.anomaly_threshold = anomaly_threshold
         self.logged_avg_interval = logged_avg_interval
 
-        self.models = ['EMA', 'IF']
+        self.models = ["EMA", "IF"]
 
         self.models_thresholds = dict()
-        self.models_thresholds['EMA'] = EMA_threshold
-        self.models_thresholds['IF'] = IF_threshold
+        self.models_thresholds["EMA"] = EMA_threshold
+        self.models_thresholds["IF"] = IF_threshold
 
         self.last_logged_avg_time = time.time()
         self.score_sum = 0.0
@@ -34,9 +42,9 @@ class Logger:
                 f"score={score:.4f}\n"
             )
 
-    def log_anomaly(self, pid, cmd, cluster_id, score):    
+    def log_anomaly(self, pid, cmd, cluster_id, score):
         now = time.time()
-        
+
         self.score_sum += score
         self.score_count += 1
 
@@ -51,11 +59,8 @@ class Logger:
         self.log_stats(now)
 
     def log_debug(self, now, msg):
-        self.log.write(
-                f"[DEBUG] ts={now:.3f} "
-                f"{msg}\n"                
-            )
-        
+        self.log.write(f"[DEBUG] ts={now:.3f} {msg}\n")
+
     def log_stats(self, now):
         if now - self.last_logged_avg_time >= self.logged_avg_interval:
             if self.score_count > 0:
@@ -68,7 +73,10 @@ class Logger:
 
             for model in self.models:
                 if self.models_scores_count[model] > 0:
-                    score_sum, score_count = self.models_scores_sum[model], self.models_scores_count[model]
+                    score_sum, score_count = (
+                        self.models_scores_sum[model],
+                        self.models_scores_count[model],
+                    )
                     avg = score_sum / score_count
                     self.log.write(
                         f"[STATS - {model}] ts={now:.3f} "
@@ -83,3 +91,4 @@ class Logger:
 
     def close(self):
         self.log.close()
+
