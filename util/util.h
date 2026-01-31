@@ -29,49 +29,63 @@ void print_addr_unpacked(uint32_t ip, uint16_t port) {
     print_addr_packed(&addr);
 }
 
-// Returns an incoming connection on (HOST, PORT) address
-// Blocks until a connection comes through
-int init_server(const char* HOST, int PORT) {
+// Returns the socket fd after calling bind and listen
+int init_server(const char* host, int port){
     int server_fd;
     struct sockaddr_in address;
-    int addrlen = sizeof(address);
 
     server_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd < 0) {
         perror("init_server: socket failed");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Prepare the address struct
     address.sin_family = AF_INET;
-    address.sin_port = htons(PORT);
+    address.sin_port = htons(port);
 
     // Convert string IP to binary.
-    if (inet_pton(AF_INET, HOST, &address.sin_addr) < 0) {
+    if (inet_pton(AF_INET, host, &address.sin_addr) < 0) {
         perror("init_server: inet_pton failed");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Bind address to socket
     if (bind(server_fd, (struct sockaddr*)&address, sizeof(address)) < 0) {
         perror("init_server: bind failed");
-        return -1;
+        return FAIL_CODE;
     }
 
     // Listen for incoming connections
-    if (listen(server_fd, 1) < 0) {
+    if (listen(server_fd, 3) < 0) {
         perror("init_server: listen failed");
-        return -1;
+        return FAIL_CODE;
     }
+
+    return server_fd;
+}
+
+// Returns an incoming connection on (HOST, PORT) address
+// Blocks until a connection comes through
+int init_server_with_accept(const char* host, int port) {
+    int server_fd = init_server(host, port);
+    if (server_fd < 0)
+        return FAIL_CODE;
+    
+    struct sockaddr_in address;
+    int addrlen = sizeof(address);
 
     // Accept incoming connection
     printf("Waiting for connection...\n");
     int new_socket =
         accept(server_fd, (struct sockaddr*)&address, (socklen_t*)&addrlen);
 
-    print_addr_packed(&address);
+    // Don't need this anymore
+    close(server_fd);
 
     if (new_socket < 0) perror("init_server: accept failed");
+
+    print_addr_packed(&address);
 
     return new_socket;
 }
@@ -80,7 +94,7 @@ int init_socket(const char* HOST, int PORT) {
     int sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock < 0) {
         perror("Error creating socket\n");
-        return -1;
+        return FAIL_CODE;
     }
     struct sockaddr_in serv_addr;
     memset(&serv_addr, 0, sizeof(serv_addr));
@@ -91,7 +105,7 @@ int init_socket(const char* HOST, int PORT) {
     if (connect(sock, (struct sockaddr*)&serv_addr, sizeof(serv_addr)) < 0) {
         perror("Connection Failed");
         close(sock);
-        return -1;
+        return FAIL_CODE;
     }
     return sock;
 }
@@ -100,7 +114,7 @@ int is_file_empty(char* file_path) {
     int fd = open(file_path, O_RDONLY);
     if (fd < 0) {
         perror("is_file_empty: open");
-        return -1;
+        return FAIL_CODE;
     }
 
     char b;
@@ -134,6 +148,14 @@ uint32_t get_value_from_file(const char* path, const char* key) {
 
     fclose(f);
     return val;
+}
+
+
+// Free memory, invalidate pointer set size to 0
+void cleanup_cli_vec(vector_cli_proc_info_t* vec){
+    free(vec->data);
+    vec->data = NULL;
+    vec->size = 0;
 }
 
 // TODO: THIS SET OF FUNCTIONS WOULD BENEFIT FROM SOME KIND OF MACRO
@@ -205,4 +227,8 @@ void print_proc_met(const proc_info_t* p) {
     BPF_FIELDS(PRINT)
 #undef PRINT
     printf("\n");
+}
+
+void print_cli_proc_info(const cli_proc_info_t* p) {
+    printf("[DEBUG]: PID: %d, CMD: %s, SCORE: %u\n", p->pid, p->cmd, p->trust_score);
 }
