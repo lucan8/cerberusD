@@ -539,14 +539,15 @@ int handle_unsandbox(int conn_fd, pid_t pid){
 
 }
 
-int handle_cli_queries(void* args){
+void* handle_cli_queries(void* args){
     env* e = args;
     
     // Inititalize server
     int server_fd = init_server(COMM_ADDR, CLI_PORT);
     if (server_fd < 0)
-        return FAIL_CODE;
+        return NULL;
     
+    printf("[INFO]: Listening for cli queries\n");
     struct sockaddr_in address;
     int addrlen = sizeof(address);
 
@@ -557,6 +558,8 @@ int handle_cli_queries(void* args){
             perror("[WARN]: handle_cli_queries: accept");
             continue;
         }
+        printf("[INFO] Accepted new connection: ");
+        print_addr_packed(&address);
         
         // Listen for queries
         cli_query_t cli_query;
@@ -566,6 +569,8 @@ int handle_cli_queries(void* args){
             close(conn_fd);
             continue;
         }
+        
+        printf("[INFO]: Recv new query: %d\n", cli_query.cmd);
 
         // Interpret query
         switch (cli_query.cmd){
@@ -631,6 +636,10 @@ int main() {
                          &my_env,  // This becomes 'ctx' in the handler
                          NULL);
     
+    // Create thread for cli discussion
+    pthread_t thread;
+    pthread_create(&thread, NULL, handle_cli_queries, &my_env);
+
     // Poll for events
     while (poll(my_env.timers, 2, -1) > 0) {
         // Poll ringbuffer for events
@@ -644,11 +653,16 @@ int main() {
             // Clear timer
             uint64_t expirations;
             read(my_env.timers[1].fd, &expirations, sizeof(expirations));
-            break;
         }
+    }
+    
+    int err = pthread_join(thread, NULL);
+    if (err){
+        perror("main: pthread_join");
     }
 
     cleanup_socks(&my_env);
     close(my_env.timers[1].fd);
-    return SUCCESS_CODE;
+
+    return err;
 }

@@ -1,8 +1,8 @@
 #pragma once
 
 #include <endian.h>
-#include <stdint.h>
-#include <stdio.h>
+// #include <stdint.h>
+// #include <stdio.h>
 #include "syscalls_number.h"
 
 // Fields from the Daemon
