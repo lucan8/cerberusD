@@ -57,3 +57,5 @@ You can find more about the specifications of the project [here](./SDD.md).
 # Software Architecture
 
 You can find more about the architecture specifications of the project [here](./architecture.md).
+
+# [Project Demo](https://drive.google.com/file/d/1QfiXCZL7QNwQB1KfpFJ2gv4fut_1ku_U/view?usp=sharing)
