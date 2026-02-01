@@ -102,7 +102,3 @@ visibility and control over endpoint security.
 # Architecture
 
 ![architecture_UML](diagrams/UML-v2.1.png)
-
-# Security Analysis
-
-[Security Analysis README](security_analysis.md)

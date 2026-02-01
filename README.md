@@ -59,3 +59,7 @@ You can find more about the specifications of the project [here](./SDD.md).
 You can find more about the architecture specifications of the project [here](./architecture.md).
 
 # [Project Demo](https://drive.google.com/file/d/1QfiXCZL7QNwQB1KfpFJ2gv4fut_1ku_U/view?usp=sharing)
+
+# Security Analysis
+
+You can find more about the security analysis of the project [here](./security_analysis.md).
