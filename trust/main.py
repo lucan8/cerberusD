@@ -64,7 +64,7 @@ SOCK_PORT = 9302
 RECV_BYTE_COUNT = 4096
 
 LOG_PATH = '../logs/anomaly_scores.txt'
-ANOMALY_THRESHOLD = 100
+ANOMALY_THRESHOLD = 125
 LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
 # EMA - 2.5, IF - 0.7, 0 for debug purposes
