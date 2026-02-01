@@ -10,7 +10,7 @@ int main(){
         if (fork() == 0){
             int err = execve("./bin/dummy", argv, NULL);
             printf("ERROR: %d", err);
-        } else {
+        } else{
             boss_pid = getpid();
         }
         printf("Created child\n");

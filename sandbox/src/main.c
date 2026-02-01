@@ -303,7 +303,7 @@ int main() {
 
     printf("Waiting for messages from main daemon...\n");
 
-    size_t layer1_thr = 80;
+    size_t layer1_thr = 100;
     while (1) {
         // Get pid and trust score from main daemon
         struct proc_trust_score_t entry;

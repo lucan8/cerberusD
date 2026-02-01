@@ -64,7 +64,7 @@ SOCK_PORT = 9302
 RECV_BYTE_COUNT = 4096
 
 LOG_PATH = '../logs/anomaly_scores.txt'
-ANOMALY_THRESHOLD = 1.25
+ANOMALY_THRESHOLD = 100
 LOG_AVG_SCORE_INTERVAL = 30 # seconds
 
 # EMA - 2.5, IF - 0.7, 0 for debug purposes
@@ -274,4 +274,4 @@ if __name__ == "__main__":
             # Log anomaly
             logger.log_anomaly(event.pid, event.cmd, cluster_id, final_score)
             # The final score is cast to int as that is the expected type of the daemon
-            conn.send(struct.pack("!i", int(final_score * 100)))
+            conn.send(struct.pack("!i", int(final_score)))
